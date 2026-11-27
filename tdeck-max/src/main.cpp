@@ -182,6 +182,7 @@ void dmPathOpen(int chat);void dmPathCompose(mm::State &v);bool dmPathKeyPress(c
 void webCompose(mm::State &v);bool webKey(char c);bool webTap(int x,int y);bool webSerial(const String &s);void webLoop();bool webActive();void webPause();void webResume();// web_app.inc
 bool radioLinkActive();bool radioLinkConnected();bool radioLinkAsking();void radioLinkAnswer(bool yes);size_t radioLinkTextLimit(bool direct);bool radioLinkChatSend(int chat,const String &body,uint32_t token,String &reason);void radioLinkBegin();void radioLinkLoop();void radioLinkCompose(mm::State &v);bool radioLinkKey(char c);bool radioLinkTap(int x,int y);String *radioLinkField();void radioLinkLeft();bool radioLinkSerial(const String &s);// companion link (radio_link_app.inc)
 void cellularCompose(mm::State &v);bool cellularKey(char c);bool cellularTap(int x,int y);String *cellularField();void cellularLeft();void cellularTick();// Settings > Cellular (cellular_app.inc)
+bool lteSerial(const String &s);// "lte ..." / "coap ..." serial test commands (lte_serial.inc)
 bool pinPadOpen=false;void securityBegin();void securityCompose(mm::State &v);bool securityKey(char c);bool securityPadKey(char c);bool securityTap(int x,int y);bool securityBack();void securityLeft();void securityOpen();bool securitySerial(const String &s);bool usbBlocked();bool serialAllowedLocked(const String &s);bool lockReplyBlocked();bool pinNeededNow();void pinOpenPad();void securityLocked();void securityUnlocked();void pinLockKeyEvent(int code,bool pressed);void pinLockKey(char c);void pinLockTap(int x,int y);void pinLockPoll();// Settings > Security and the lock PIN (security_app.inc)
 void backupCompose(mm::State &v);bool backupKey(char c);bool backupTap(int x,int y);String *backupField();bool backupBack();void backupLeft();void backupOpen();bool backupSerial(const String &s);// Settings > Backup / restore (backup_app.inc)
 void smsCompose(mm::State &v);bool smsKey(char c);bool smsTap(int x,int y);String *smsField();bool smsBack();bool smsTyping();void smsAppend(const std::string &utf8);void smsOpened();void smsLeft();void smsLoop();// SMS app (sms_app.inc)
@@ -1177,6 +1178,7 @@ if(screen==Screen::Section&&section==mm::QuickMessagesSection)return quickmsgFie
 #include "scheduled_app.inc"
 #include "radio_link_app.inc"
 #include "cellular_app.inc"
+#include "lte_serial.inc"
 #include "mqtt_downlink_app.inc"
 #include "security_app.inc"
 #include "backup_app.inc"
@@ -2130,6 +2132,7 @@ void handle(const String &s) {
  if(s.startsWith("cli ")){size_t before=cliOutput.size();cliRun(s.substring(4).c_str());render();Serial.printf("CLI lines=%u\n",unsigned(cliOutput.size()));for(size_t i=before<cliOutput.size()?before:0;i<cliOutput.size();i++)Serial.printf("CLI> %s\n",cliOutput[i].c_str());return;}
  if(radioLinkSerial(s))return;
  if(mqttDlSerial(s))return;
+ if(lteSerial(s))return;
  if(webSerial(s))return;
  if(tracksSerial(s))return;
  if(notesSerial(s))return;
