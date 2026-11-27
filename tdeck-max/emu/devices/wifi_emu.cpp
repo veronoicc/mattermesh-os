@@ -73,6 +73,11 @@ uint8_t *WiFiClass::BSSID(uint8_t){static uint8_t b[6]={0x02,0x45,0x4D,0x55,0x41
 IPAddress WiFiClass::localIP(){return join==Join::Up?lanAddress():IPAddress(0,0,0,0);}
 uint8_t *WiFiClass::macAddress(uint8_t *mac){static const uint8_t m[6]={0x02,0x4D,0x4D,0x45,0x4D,0x55};memcpy(mac,m,6);return mac;}
 String WiFiClass::macAddress(){return "02:4D:4D:45:4D:55";}
+int WiFiClass::hostByName(const char *host,IPAddress &out){
+ addrinfo hints{},*res=nullptr;hints.ai_family=AF_INET;hints.ai_socktype=SOCK_DGRAM;
+ if(!host||getaddrinfo(host,nullptr,&hints,&res)||!res)return 0;
+ char buf[INET_ADDRSTRLEN];bool ok=inet_ntop(AF_INET,&reinterpret_cast<sockaddr_in*>(res->ai_addr)->sin_addr,buf,sizeof buf)&&out.fromString(buf);
+ freeaddrinfo(res);return ok?1:0;}
 
 // ---- sockets ----
 struct WiFiClient::Socket {

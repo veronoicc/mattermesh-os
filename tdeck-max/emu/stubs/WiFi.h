@@ -89,6 +89,7 @@ public:
  IPAddress localIP();
  uint8_t *macAddress(uint8_t *mac);
  String macAddress();
+ int hostByName(const char *host,IPAddress &out);// 1 on success (host DNS, AF_INET)
 private:
  bool sleep=false;
 };
