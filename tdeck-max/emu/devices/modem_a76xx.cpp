@@ -27,7 +27,7 @@ struct Sms {int index;bool unread;std::string number,text,scts;};
 bool present=true;std::mutex mutex;bool on=false,echo=true,keyHeld=false,prompt=false;uint32_t keyAt=0,bootAt=0;std::string line,pendingNumber;std::vector<Sms> store;int nextIndex=1;bool netOpen=false;
 constexpr int Links=10;
 struct Udp {int fd=-1;std::deque<std::string> q;bool notified=false;};
-Udp udp[Links];bool udpPackets=false;int sendLink=-1;size_t sendLen=0;std::string sendHost;int sendPort=0;
+Udp udp[Links];bool udpPackets=false,ctzr=false,nitzOut=false;int sendLink=-1;size_t sendLen=0;std::string sendHost;int sendPort=0;
 void udpClose(int i){if(udp[i].fd>=0)close(udp[i].fd);udp[i]=Udp();}
 void udpCloseAll(){for(int i=0;i<Links;i++)udpClose(i);sendLink=-1;}
 bool resolve(const std::string &h,in_addr &a){addrinfo hints{},*r=nullptr;hints.ai_family=AF_INET;if(getaddrinfo(h.c_str(),nullptr,&hints,&r)!=0||!r)return false;a=reinterpret_cast<sockaddr_in*>(r->ai_addr)->sin_addr;freeaddrinfo(r);return true;}
@@ -95,12 +95,13 @@ void command(const std::string &c){
  else if(c=="AT+CIMI")ok("001010000000001");
  else if(c=="AT+CGMR")ok("+CGMR: A7682E-EMU_V1.0");
  else if(c=="AT+CPSI?")ok(up()<NetMs?"+CPSI: NO SERVICE,Online":"+CPSI: LTE,Online,001-01,0x0001,1,42,EUTRAN-BAND20,6300,5,5,25,60,40,12");
- else if(c=="AT+CCLK?")ok(cclk());
+ else if(c=="AT+CCLK?")ok(nitzOut?cclk():"+CCLK: \"70/01/01,08:00:02+32\"");// an unset RTC until the network reports time
+ else if(c=="AT+CTZR=1"){ctzr=true;ok();}
  else if(c.rfind("AT+CNMP=",0)==0||c.rfind("AT+CPSMS=",0)==0||c.rfind("AT+CEDRXS=",0)==0||c.rfind("AT+CDNSCFG=",0)==0)ok();
  else if(c=="AT+CMGL=\"ALL\""){std::string body;for(auto &m:store)body+="+CMGL: "+std::to_string(m.index)+(m.unread?",\"REC UNREAD\",\"":",\"REC READ\",\"")+modem_at::ucs2Hex(m.number)+"\",\"\",\""+m.scts+"\",145,"+std::to_string(m.text.size())+"\r\n"+modem_at::ucs2Hex(m.text)+"\r\n";for(auto &m:store)m.unread=false;out("\r\n"+body+"\r\nOK\r\n");}
  else if(c.rfind("AT+CMGD=",0)==0){int i=atoi(c.c_str()+8);for(size_t k=0;k<store.size();k++)if(store[k].index==i){store.erase(store.begin()+long(k));break;}ok();}
  else if(c.rfind("AT+CMGS=\"",0)==0){std::string hex=c.substr(9,c.size()-10),n;if(!modem_at::utf8FromUcs2Hex(hex,n))n=hex;pendingNumber=n;prompt=true;out("\r\n> ");}
- else if(c=="AT+CPOF"){on=false;ok();}
+ else if(c=="AT+CPOF"){on=false;udpCloseAll();ctzr=nitzOut=false;ok();}
  else ok();}
 void onWrite(const uint8_t *d,size_t n){
  std::lock_guard<std::mutex> g(mutex);
@@ -115,9 +116,10 @@ void onWrite(const uint8_t *d,size_t n){
 void tick(){
  std::lock_guard<std::mutex> g(mutex);if(!present)return;
  bool p=powered(),k=key();uint32_t now=millis();
- if(!p){on=false;netOpen=false;keyHeld=false;udpCloseAll();return;}
+ if(!p){on=false;netOpen=false;keyHeld=false;udpCloseAll();ctzr=nitzOut=false;return;}
  if(k&&!keyHeld){keyHeld=true;keyAt=now;}
- if(!k&&keyHeld){keyHeld=false;if(!on&&now-keyAt>=KeyHoldMs){on=true;bootAt=now;echo=true;line.clear();prompt=false;out("\r\nRDY\r\n");}}
+ if(!k&&keyHeld){keyHeld=false;if(!on&&now-keyAt>=KeyHoldMs){on=true;bootAt=now;echo=true;line.clear();prompt=false;udpCloseAll();ctzr=nitzOut=false;out("\r\nRDY\r\n");}}
+ if(on&&ctzr&&!nitzOut&&up()>=NetMs){nitzOut=true;std::string s=scts();out("\r\n+CTZV: 0,\""+s.substr(0,s.size()-3)+"\",0\r\n");}
  for(int i=0;i<Links;i++){Udp &u=udp[i];if(u.fd<0)continue;char b[2048];ssize_t n;while((n=recv(u.fd,b,sizeof b,0))>0)u.q.emplace_back(b,size_t(n));
   if(!u.q.empty()&&!u.notified){u.notified=true;out("\r\n+CIPRXGET: 1,"+std::to_string(i)+"\r\n");}}
 }

@@ -51,7 +51,7 @@ public:
 private:
  enum class P:uint8_t {Off,RailWait,Probe,Pulse,Sync,Init,Sim,Net,Stopping};
  Io &io;device::LteSettings cfg;device::ModemStatus st;P phase=P::Off;
- bool want=false,dataWanted=false,dataRestart=false,pinTried=false,smsDue=false,pulseHeld=false,roamingOk=true,netStep=false,dataBusy=false,ratDirty=false,psmDirty=false;uint32_t nextClock=0;
+ bool want=false,dataWanted=false,dataRestart=false,pinTried=false,smsDue=false,pulseHeld=false,roamingOk=true,netStep=false,dataBusy=false,ratDirty=false,psmDirty=false,nitzSeen=false;uint32_t nextClock=0;
  uint32_t until=0,syncStart=0,nextPoll=0,nextOps=0,nextData=0,nextSms=0,smsPoll=0,rawLeft=0;int probes=0,simTries=0,stat4=0,stat2=0,act=-1;bool sawOk=false;
  std::deque<Cmd> queue;std::unique_ptr<Cmd> cur;uint32_t deadline=0;bool promptSent=false,awaitingAfter=false;std::string reply,line,raw;
  bool open[Links]={},ready[Links]={};
@@ -71,6 +71,7 @@ private:
   if(modem_at::parseCmti(l,mem,n)){smsDue=true;if(onSmsAlert)onSmsAlert();}
   else if(modem_at::startsWith(l,"+CIPRXGET: 1,")){int link;if(modem_at::toInt(l.substr(13),link)&&link>=0&&link<Links)ready[link]=true;}
   else if(modem_at::startsWith(l,"+IPCLOSE:")){int link;if(modem_at::toInt(modem_at::splitFields(l.substr(9))[0],link)&&link>=0&&link<Links)open[link]=false;}
+  else if(modem_at::startsWith(l,"+CTZV:"))nitzSeen=true;
   else if(modem_at::startsWith(l,"+CIPEVENT:")){for(int i=0;i<Links;i++)open[i]=false;if(st.data==device::DataPhase::Online){st.data=device::DataPhase::Failed;st.ip.clear();st.message="Data connection lost";touch();nextData=io.ms()+10000;netStep=true;}}
   else if(modem_at::startsWith(l,"+CPIN: NOT READY")){if(phase==P::Net){phase=P::Sim;simTries=0;st.simReady=false;st.data=device::DataPhase::Idle;touch();}}
   (void)mr;}
@@ -83,7 +84,7 @@ private:
    else if(l=="OK"){if(cur->after){awaitingAfter=true;deadline=io.ms()+cur->afterMs;return;}finish(true,reply);return;}
    else if(l=="ERROR"||modem_at::startsWith(l,"+CME ERROR")||modem_at::startsWith(l,"+CMS ERROR")||modem_at::startsWith(l,"+IP ERROR")||modem_at::startsWith(l,"+CIPERROR")){reply+=l+"\n";finish(false,reply);return;}
    if(cur->rawPrefix&&modem_at::startsWith(l,cur->rawPrefix)){auto f=modem_at::splitFields(l);int len;if(f.size()>=3&&modem_at::toInt(f[2],len)&&len>0){reply+=l+"\n";rawLeft=uint32_t(len);return;}}
-   if(!modem_at::startsWith(l,"+CMTI")&&!modem_at::startsWith(l,"+CIPRXGET: 1,")&&!modem_at::startsWith(l,"+IPCLOSE")&&!modem_at::startsWith(l,"+CIPEVENT")&&!modem_at::startsWith(l,"+CPIN: NOT READY")){if(reply.size()<24576)reply+=l+"\n";ours=true;}}
+   if(!modem_at::startsWith(l,"+CMTI")&&!modem_at::startsWith(l,"+CTZV:")&&!modem_at::startsWith(l,"+CIPRXGET: 1,")&&!modem_at::startsWith(l,"+IPCLOSE")&&!modem_at::startsWith(l,"+CIPEVENT")&&!modem_at::startsWith(l,"+CPIN: NOT READY")){if(reply.size()<24576)reply+=l+"\n";ours=true;}}
   if(!ours)urc(l);}
  void finish(bool ok,const std::string &text){if(!cur)return;std::unique_ptr<Cmd> c=std::move(cur);std::string r=text;reply.clear();raw.clear();rawLeft=0;promptSent=awaitingAfter=false;if(c->done)c->done(ok,r);}
  void start(Cmd c,uint32_t now){cur.reset(new Cmd(std::move(c)));reply.clear();raw.clear();rawLeft=0;promptSent=awaitingAfter=false;line.clear();deadline=now+cur->timeoutMs;io.write(cur->text+"\r");}
@@ -93,7 +94,7 @@ private:
   if(!want&&phase!=P::Off&&phase!=P::Stopping){beginStop(now);return;}
   switch(phase){
    case P::Off:if(want&&int32_t(now-nextPoll)>=0){io.rail(true);phase=P::RailWait;until=now+1500;phaseText(device::ModemPhase::Powering);st.data=device::DataPhase::Idle;st.simReady=false;st.operatorName.clear();st.ip.clear();st.csq=99;st.bars=0;st.rat=0;st.roaming=false;st.model.clear();for(int i=0;i<Links;i++)open[i]=ready[i]=false;
-    st.imei.clear();st.iccid.clear();st.imsi.clear();st.firmware.clear();st.cell=device::LteCell();st.netEpoch=st.netEpochAt=0;st.udpPackets=false;st.ratApplied=st.psmApplied=st.edrxApplied=0;nextClock=0;touch();}break;
+    st.imei.clear();st.iccid.clear();st.imsi.clear();st.firmware.clear();st.cell=device::LteCell();st.netEpoch=st.netEpochAt=0;st.udpPackets=false;st.ratApplied=st.psmApplied=st.edrxApplied=0;nextClock=0;nitzSeen=false;touch();}break;
    case P::RailWait:if(int32_t(now-until)>=0&&io.pinsSettled()){phase=P::Probe;probes=0;probe();}break;
    case P::Probe:break;// the probe commands run through the queue
    case P::Pulse:if(!pulseHeld){io.pwrkey(true);if(io.pinsSettled()){pulseHeld=true;until=now+1200;}}else if(int32_t(now-until)>=0){io.pwrkey(false);if(io.pinsSettled()){phase=P::Sync;syncStart=now;nextPoll=now+2000;}}break;
@@ -110,6 +111,7 @@ private:
   at("ATI",2000,[this](bool ok,const std::string &r){if(ok){std::string m=modem_at::modelLabel(r);if(!m.empty()&&m!=st.model){st.model=m;touch();}}});
   at("AT+CSCS=\"UCS2\"",2000,[this](bool ok,const std::string&){ucs2=ok;});
   at("AT+CMGF=1",2000);at("AT+CSDH=1",2000);at("AT+CNMI=2,1,0,0,0",2000);at("AT+COPS=3,0",2000);at("AT+CTZU=1",2000);
+  at("AT+CTZR=1",2000);// an unset RTC reads 2070 and looks valid: only trust AT+CCLK? once a +CTZV report proves the network set it
   at(("AT+CNMP="+std::to_string(device::ratCnmp(cfg.rat))).c_str(),12000,[this](bool ok,const std::string&){st.ratApplied=ok?1:-1;touch();});ratDirty=psmDirty=false;
   at("AT+CPIN?",2000,[this](bool,const std::string&){phase=P::Sim;simTries=0;nextOps=0;});}
  void applyPowerSaving(){
@@ -137,7 +139,7 @@ private:
   if(smsDue&&!pending()&&int32_t(now-nextSms)>=0){smsDue=false;nextSms=now+1000;listSms();return;}
   if(!pending()){if(ratDirty){ratDirty=false;at(("AT+CNMP="+std::to_string(device::ratCnmp(cfg.rat))).c_str(),12000,[this](bool ok,const std::string&){st.ratApplied=ok?1:-1;touch();});}
    else if(psmDirty){psmDirty=false;applyPowerSaving();}
-   else if(st.phase==device::ModemPhase::Registered&&int32_t(now-nextClock)>=0)at("AT+CCLK?",3000,[this](bool ok,const std::string &r){uint32_t utc=0;bool got=false;if(ok)for(auto &l:modem_at::splitLines(r))if(modem_at::parseCclk(l,utc)){got=true;break;}
+   else if(st.phase==device::ModemPhase::Registered&&nitzSeen&&int32_t(now-nextClock)>=0)at("AT+CCLK?",3000,[this](bool ok,const std::string &r){uint32_t utc=0;bool got=false;if(ok)for(auto &l:modem_at::splitLines(r))if(modem_at::parseCclk(l,utc)){got=true;break;}
      if(got&&utc>=MM_EPOCH_MIN){st.netEpoch=utc;st.netEpochAt=io.ms();nextClock=io.ms()+3600000;touch();}else nextClock=io.ms()+60000;});}
   if(st.phase==device::ModemPhase::Registered)dataStep(now);
   if(st.phase==device::ModemPhase::Registered&&int32_t(now-smsPoll)>=300000){smsPoll=now;smsDue=true;}}

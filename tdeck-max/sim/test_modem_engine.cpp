@@ -5,7 +5,7 @@ using namespace modem;
 // A scripted A7682E: answers the AT commands the engine sends; `silent` until its PWRKEY is pressed when `coldStart`.
 struct Fake:Io {
  uint32_t t=0;std::string rx,tx,cmds;bool railOn=false,key=false,keyPulsed=false,coldStart=true,responsive=false,wasKey=false;
- std::string cpin="+CPIN: READY",pinReply,cereg="+CEREG: 0,1,\"1A2B\",\"0123\",7",creg="+CREG: 0,0",model="A7682E";int pins=0;bool wrongPin=false;
+ std::string cpin="+CPIN: READY",pinReply,cereg="+CEREG: 0,1,\"1A2B\",\"0123\",7",creg="+CREG: 0,0",model="A7682E",cclk="26/11/27,14:30:00+04";int pins=0;bool wrongPin=false;
  std::string cmgl="+CMGL: 1,\"REC UNREAD\",\"002B00330039\",\"\",\"26/11/11,10:20:30+04\",145,4\r\n00480069\r\n";std::string rxData;bool netOpenFail=false,cipccfgFail=false,psmFail=false;std::string mute;
  int read()override{if(rx.empty())return -1;int c=(unsigned char)rx[0];rx.erase(0,1);return c;}
  uint32_t ms()override{return t;}
@@ -32,7 +32,7 @@ struct Fake:Io {
   else if(c=="AT+CPOF")ok();
   else if(c=="AT+CGSN")ok("351602000330570");else if(c=="AT+CICCID")ok("+ICCID: 89860318760238610932");else if(c=="AT+CIMI")ok("460010222028133");else if(c=="AT+CGMR")ok("+CGMR: A35B01A7600C");
   else if(c=="AT+CPSI?")ok("+CPSI: LTE,Online,262-01,0x1A2B,26511617,123,EUTRAN-BAND20,6300,5,5,25,60,40,12");
-  else if(c=="AT+CCLK?")ok("+CCLK: \"26/11/27,14:30:00+04\"");
+  else if(c=="AT+CCLK?")ok("+CCLK: \""+cclk+"\"");
   else if(c.rfind("AT+CIPCCFG=",0)==0){if(cipccfgFail)reply("\r\nERROR\r\n");else ok();}
   else if(c.rfind("AT+CPSMS=",0)==0){if(psmFail)reply("\r\nERROR\r\n");else ok();}
   else ok();}
@@ -115,7 +115,10 @@ int main(){
   for(int i=0;i<5000;i++){f.t+=10;f.responsive=false;e.tick();}assert(e.status().phase==ModemPhase::Failed);
  }
  {// LTE extras: identity, serving cell, network time, RAT, PSM/eDRX, UDP packet mode, DNS.
-  Fake f;f.coldStart=false;Engine e(f);e.configure(cfgOn());e.setWanted(true);run(f,e,20000);auto s=e.status();
+  Fake f;f.coldStart=false;Engine e(f);e.configure(cfgOn());e.setWanted(true);run(f,e,20000);
+  // An unset RTC reads 2070 and must never apply: without a NITZ report the clock is not even asked.
+  {Fake u;u.coldStart=false;u.cclk="70/01/01,08:00:02+32";Engine v(u);v.configure(cfgOn());v.setWanted(true);run(u,v,20000);assert(v.status().netEpoch==0&&!sent(u,"AT+CCLK?"));u.reply("\r\n+CTZV: 8,\"70/01/01,08:00:02\",0\r\n");run(u,v,2000);assert(sent(u,"AT+CTZR=1")&&sent(u,"AT+CCLK?"));}
+  assert(e.status().netEpoch==0&&!sent(f,"AT+CCLK?"));f.reply("\r\n+CTZV: 8,\"26/11/27,10:30:00\",0\r\n");run(f,e,2000);auto s=e.status();
   assert(s.imei=="351602000330570"&&s.iccid=="89860318760238610932"&&s.imsi=="460010222028133"&&s.firmware=="A35B01A7600C");
   assert(s.cell.system=="LTE"&&s.cell.rsrp==-80&&s.cell.rsrq10==-75&&s.cell.rssi==-70&&s.cell.snr==12&&s.cell.tac==6699&&s.cell.band=="EUTRAN-BAND20");
   assert(s.netEpoch==1795786200u&&sent(f,"AT+CNMP=2")&&s.ratApplied==1&&sent(f,"AT+CPSMS=0")&&sent(f,"AT+CEDRXS=0")&&s.psmApplied==1&&s.edrxApplied==1);
