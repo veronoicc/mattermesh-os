@@ -2,8 +2,10 @@
 #include <iostream>
 #include "services/lte_settings.h"
 using namespace device;
-static bool bad(const char *k,const char *v,const char *why){LteSettings s,before;std::string w;bool ok=lteSetField(s,k,v,w);
- return !ok&&w==why&&s.modem==before.modem&&s.network==before.network&&s.pin==before.pin&&s.apn==before.apn&&s.rat==before.rat&&s.dns1==before.dns1&&s.clockSync==before.clockSync&&s.psmTauS==before.psmTauS&&s.psmActiveS==before.psmActiveS&&s.edrxCode==before.edrxCode&&s.psm==before.psm&&s.edrx==before.edrx&&s.roaming==before.roaming;}
+static bool same(const LteSettings &a,const LteSettings &b){return a.modem==b.modem&&a.network==b.network&&a.roaming==b.roaming&&a.pin==b.pin&&a.apn==b.apn&&a.apnUser==b.apnUser&&a.apnPass==b.apnPass&&a.rat==b.rat&&a.dns1==b.dns1&&a.dns2==b.dns2&&a.clockSync==b.clockSync&&a.psm==b.psm&&a.psmTauS==b.psmTauS&&a.psmActiveS==b.psmActiveS&&a.edrx==b.edrx&&a.edrxCode==b.edrxCode;}
+// Starts from a non-default struct so a reset-to-default on failure is caught.
+static bool bad(const char *k,const char *v,const char *why){LteSettings s;s.modem=true;s.network=NetMode::CellOnly;s.roaming=true;s.pin="1234";s.apn="a";s.apnUser="u";s.apnPass="p";s.rat=RatMode::GsmOnly;s.dns1="1.1.1.1";s.dns2="8.8.8.8";s.clockSync=false;s.psm=true;s.psmTauS=7;s.psmActiveS=8;s.edrx=true;s.edrxCode=9;
+ LteSettings before=s;std::string w;bool ok=lteSetField(s,k,v,w);return !ok&&w==why&&same(s,before);}
 int main(){
  {LteSettings s;assert(!s.modem&&s.network==NetMode::WifiThenCell&&!s.roaming&&s.rat==RatMode::Auto&&s.dns1.empty()&&s.dns2.empty()&&s.clockSync&&!s.psm&&s.psmTauS==3600&&s.psmActiveS==60&&!s.edrx&&s.edrxCode==5);}
  assert(ratCnmp(RatMode::Auto)==2&&ratCnmp(RatMode::LteOnly)==38&&ratCnmp(RatMode::GsmOnly)==13);

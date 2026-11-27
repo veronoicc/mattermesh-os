@@ -93,7 +93,7 @@ int main(){
  assert(fileName(0,0,0,0,0,0)=="mm-00000000-000000.mmb");
  // Options: what goes into the file.
  {Options o;assert(o.passwords&&!o.privateKey&&!o.encrypt);}
- assert(secretKey("mmconnect","networks")&&secretKey("mmlte","pin")&&secretKey("mmlte","apnp")&&secretKey("mmcell","mpass")&&secretKey("mmble","pin")&&secretKey("mmrlink","pin")&&secretKey("mmweb","code")&&secretKey("mmweb","tok")&&!secretKey("mmlte","apn")&&!secretKey("mmcell","pin")&&!secretKey("mmui","homewg"));
+ assert(secretKey("mmconnect","networks")&&secretKey("mmlte","pin")&&secretKey("mmlte","apnp")&&secretKey("mmcell","mpass")&&secretKey("mmble","pin")&&secretKey("mmrlink","pin")&&secretKey("mmweb","code")&&secretKey("mmweb","tok")&&!secretKey("mmlte","apn")&&secretKey("mmcell","pin")&&secretKey("mmcell","apnp")&&!secretKey("mmui","homewg"));
  {std::vector<NvsRecord> all=sample().nvs;all.push_back({"mmsec","hash",NvsBlob,Bytes(32,1)});all.push_back({"mmlte","pin",NvsStr,bytes("1234")});all.push_back({"mmlte","apn",NvsStr,bytes("internet")});
   auto with=selectNvs(all,true),without=selectNvs(all,false);
   auto has=[](const std::vector<NvsRecord> &v,const char *ns,const char *key){for(auto &r:v)if(r.ns==ns&&r.key==key)return true;return false;};

@@ -26,7 +26,7 @@ enum class Status {Ok,Truncated,BadMagic,BadVersion,BadCrc,NeedPassphrase,WrongP
 struct Options {bool passwords=true,privateKey=false,encrypt=false;};
 inline constexpr bool privateKeyAvailable(){return ENABLE_PRIVATE_KEY_EXPORT;}
 inline bool secretKey(const std::string &ns,const std::string &key){
- return (ns=="mmconnect"&&key=="networks")||(ns=="mmcell"&&key=="mpass")||(ns=="mmlte"&&(key=="pin"||key=="apnp"))||(ns=="mmble"&&key=="pin")||(ns=="mmrlink"&&key=="pin")||(ns=="mmweb"&&(key=="code"||key=="tok"));}
+ return (ns=="mmconnect"&&key=="networks")||(ns=="mmcell"&&(key=="pin"||key=="apnp"||key=="mpass"))||(ns=="mmlte"&&(key=="pin"||key=="apnp"))||(ns=="mmble"&&key=="pin")||(ns=="mmrlink"&&key=="pin")||(ns=="mmweb"&&(key=="code"||key=="tok"));}
 inline bool restorableNvs(const std::string &ns){return ns.size()>2&&ns[0]=='m'&&ns[1]=='m'&&ns!="mmsec";}
 inline std::vector<NvsRecord> selectNvs(const std::vector<NvsRecord> &all,bool passwords){std::vector<NvsRecord> out;for(auto &r:all)if(restorableNvs(r.ns)&&(passwords||!secretKey(r.ns,r.key)))out.push_back(r);return out;}
 // The only files a backup carries and a restore writes: contacts, channels and their keys, direct-message routes, radio settings, identity.
