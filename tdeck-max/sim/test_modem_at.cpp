@@ -139,5 +139,43 @@ int main(){
     for(const char *j:junk){int x,y;string s;ParsedSms m;parseCsq(j,x,y);parseReg(j,"+CEREG",x,y);parseCops(j,s,x);parseCpin(j);parseCmeError(j,x);parseCmti(j,s,x);parseCmgs(j,x);parseCmglReply(j,true);parseCmglReply(j,false);parseCmgrReply(j,true,m);parseModel(j);modelLabel(j);smsTimeLabel(j);utf8FromUcs2Hex(j,s);ucs2Hex(j);smsUnits(j);}
     int x,y;assert(!parseCsq("+CSQ: 99999999999999999999,1",x,y));
   }
+  // ---- LTE: identity, CPSI, CCLK, DNS, ping, sockets, PSM/eDRX ----
+  {
+    device::LteCell c;
+    assert(parseCpsi("+CPSI: LTE,Online,460-01,0x230A,175499523,318,EUTRAN-BAND3,1650,5,0,21,67,255,19",c)&&c.system=="LTE"&&c.mccMnc=="460-01"&&c.tac==8970&&c.cellId==175499523&&c.pci==318&&c.band=="EUTRAN-BAND3"&&c.earfcn==1650&&c.rsrq10==-95&&c.rsrp==-73&&c.rssi==145&&c.snr==19);
+    device::LteCell n;assert(parseCpsi("+CPSI: NO SERVICE, Low Power Mode",n)&&n.system=="NO SERVICE"&&n.rsrp==0);
+    device::LteCell g;assert(parseCpsi("+CPSI: GSM,Online,262-01,0x1A2B,0x00C1,10,-70,0,30-30",g)&&g.system=="GSM"&&g.tac==6699&&g.cellId==193);
+    device::LteCell x;assert(!parseCpsi("+CSQ: 1,2",x)&&!parseCpsi("+CPSI: LTE,Online",x)&&!parseCpsi("",x));
+    uint32_t u=0;
+    assert(parseCclk("+CCLK: \"26/11/27,14:30:00+04\"",u)&&u==1795786200u);
+    assert(parseCclk("+CCLK: \"26/11/27,14:30:00-08\"",u)&&u==1795797000u);
+    assert(parseCclk("+CCLK: \"24/01/01,00:00:00+00\"",u)&&u==1704067200u);
+    assert(parseCclk("+CCLK: \"26/11/27,14:30:00\"",u)&&u==1795789800u);
+    assert(!parseCclk("+CCLK: \"26/13/01,00:00:00+00\"",u)&&!parseCclk("+CCLK: \"26/02/30,00:00:00+00\"",u)&&!parseCclk("+CCLK: \"26/11/27,24:00:00+00\"",u)&&!parseCclk("+CCLK: \"26/11/27,14:30:00+97\"",u)&&!parseCclk("junk",u));
+    string ip;
+    assert(parseCdnsgip("\r\n+CDNSGIP: 1,\"coap.me\",\"134.102.218.18\"\r\n\r\nOK\r\n",ip)&&ip=="134.102.218.18");
+    assert(!parseCdnsgip("+CDNSGIP: 0,10\r\nERROR\r\n",ip)&&!parseCdnsgip("",ip));
+    PingSummary p;parseCping("\r\nOK\r\n+CPING: 1,1.2.3.4,64,58,52\r\n+CPING: 1,1.2.3.4,64,48,52\r\n+CPING: 2\r\n+CPING: 3,3,2,1,48,58,53\r\n",p);
+    assert(p.ip=="1.2.3.4"&&p.sent==3&&p.received==2&&p.lost==1&&p.minMs==48&&p.maxMs==58&&p.avgMs==53&&p.done);
+    PingSummary q;parseCping("+CPING: 1,1.2.3.4,64,58,52\r\n",q);assert(q.ip=="1.2.3.4"&&!q.done);
+    string d;int rest=0;
+    assert(parseRxGet("+CIPRXGET: 2,1,4,4\n"+string("\x70\x00\x12\x34",4),d,rest)&&d==string("\x70\x00\x12\x34",4)&&rest==4);
+    assert(!parseRxGet("+CIPRXGET: 2,1,6,0\n"+string("\x70\x00\x12\x34",4),d,rest)&&!parseRxGet("junk",d,rest));
+    assert(cipOpenOk("OK\n+CIPOPEN: 3,0\n",3)&&!cipOpenOk("+CIPOPEN: 3,4\n",3)&&!cipOpenOk("+CIPOPEN: 13,0\n",3));
+    assert(cipSendConfirmed("OK\n+CIPSEND: 1,4,4\n")==4&&cipSendConfirmed("+CIPSEND: 1,4,-1")==-1&&cipSendConfirmed("OK")==-1);
+    assert(t3412Bits(30)=="01101111"&&t3412Bits(31)=="01110000"&&t3412Bits(0)=="01100000"&&t3412Bits(3600)=="00000110"&&t3412Bits(100000000)=="11011111");
+    assert(t3324Bits(30)=="00001111"&&t3324Bits(60)=="00011110"&&t3324Bits(120)=="00100010"&&t3324Bits(11160)=="01011111"&&t3324Bits(99999)=="01011111");
+    assert(cpsmsCommand(true,30,30)=="AT+CPSMS=1,,,\"01101111\",\"00001111\""&&cpsmsCommand(false,30,30)=="AT+CPSMS=0");
+    assert(cedrxsCommand(true,5)=="AT+CEDRXS=1,4,\"0101\""&&cedrxsCommand(false,5)=="AT+CEDRXS=0");
+    assert(tcpOpenCommand(2,"h.io",80)=="AT+CIPOPEN=2,\"TCP\",\"h.io\",80"&&udpOpenCommand(3,50000)=="AT+CIPOPEN=3,\"UDP\",,,50000");
+    assert(tcpSendCommand(2,10)=="AT+CIPSEND=2,10"&&udpSendCommand(3,4,"1.2.3.4",5683)=="AT+CIPSEND=3,4,\"1.2.3.4\",5683"&&rxGetCommand(3,1500)=="AT+CIPRXGET=2,3,1500");
+    assert(cdnscfgCommand("1.1.1.1","")=="AT+CDNSCFG=1.1.1.1"&&cdnscfgCommand("1.1.1.1","8.8.8.8")=="AT+CDNSCFG=1.1.1.1,8.8.8.8"&&cdnsgipCommand("coap.me")=="AT+CDNSGIP=\"coap.me\""&&cpingCommand("1.1.1.1",4)=="AT+CPING=\"1.1.1.1\",1,4,64,1000,10000,255");
+    string o;
+    assert(bareDigits("\r\n351602000330570\r\n\r\nOK\r\n",14,17,o)&&o=="351602000330570"&&!bareDigits("ERROR",14,17,o)&&!bareDigits("123",14,17,o)&&!bareDigits("35160200033057x",14,17,o));
+    string ic;assert(parseIccid("+ICCID: 89860318760238610932",ic)&&ic=="89860318760238610932"&&!parseIccid("+ICCID: 12",ic));
+    string rv;assert(parseCgmr("+CGMR: A35B01A7600C",rv)&&rv=="A35B01A7600C"&&!parseCgmr("+CGMR:",rv));
+    const char *junk2[]={"+CPSI:","+CPSI: LTE,,,,,,,,,,,,,","+CPSI: GSM,","+CCLK:","+CCLK: \"\"","+CCLK: \"26/11/27,14:30:00+\"","+CDNSGIP:","+CDNSGIP: 1,","+CPING: 3","+CIPRXGET: 2,","+CIPRXGET: 2,1,99999999999,0\n","+CIPOPEN:","+CIPSEND: 1,"};
+    for(const char *j:junk2){device::LteCell lc;uint32_t t;string s;PingSummary ps;int r;parseCpsi(j,lc);parseCclk(j,t);parseCdnsgip(j,s);parseCping(j,ps);parseRxGet(j,s,r);cipOpenOk(j,1);cipSendConfirmed(j);bareDigits(j,1,5,s);parseIccid(j,s);parseCgmr(j,s);}
+  }
   std::cout<<"PASS: modem_at AT parsers and SMS encoders"<<"\n";
 }

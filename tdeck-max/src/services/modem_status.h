@@ -8,6 +8,8 @@ enum class ModemPhase:uint8_t {Off,Powering,Starting,NoSim,PinNeeded,PukNeeded,S
 enum class DataPhase:uint8_t {Idle,Connecting,Online,Failed};
 inline const char *modemPhaseText(ModemPhase p){switch(p){case ModemPhase::Off:return "Off";case ModemPhase::Powering:return "Powering on";case ModemPhase::Starting:return "Starting";case ModemPhase::NoSim:return "No SIM card";case ModemPhase::PinNeeded:return "SIM PIN needed";case ModemPhase::PukNeeded:return "SIM locked (PUK)";case ModemPhase::Searching:return "Searching network";case ModemPhase::Registered:return "Registered";case ModemPhase::Denied:return "Registration denied";default:return "Modem not responding";}}
 inline const char *dataPhaseText(DataPhase p){return p==DataPhase::Connecting?"Connecting":p==DataPhase::Online?"Online":p==DataPhase::Failed?"Failed":"Idle";}
+// Serving cell from AT+CPSI?. rsrp dBm=raw-140, rsrq10 tenths of dB=(raw-40)*5, rssi dBm=raw-110, snr raw RSSNR (unit undocumented); 0/-1 = unknown.
+struct LteCell {std::string system,mccMnc,band;int tac=-1,pci=-1,earfcn=-1;int32_t cellId=-1;int rsrp=0,rsrq10=0,rssi=0,snr=0;};
 struct ModemStatus {
  ModemPhase phase=ModemPhase::Off;DataPhase data=DataPhase::Idle;
  std::string model;// "A7682E", "A7670G" or "SIMCom" when ATI is not recognised; empty until known
