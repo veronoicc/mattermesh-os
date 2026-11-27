@@ -102,7 +102,7 @@ inline bool parseCmgs(const std::string &line,int &mr){std::string r;int v;if(!a
 
 // ---- LTE: identity, serving cell, network time, DNS, ping, sockets, power saving ----
 // first trimmed line made only of digits, length in [minLen,maxLen] (AT+CGSN, AT+CIMI)
-inline bool bareDigits(const std::string &reply,size_t minLen,size_t maxLen,std::string &out){for(const std::string &l:splitLines(reply)){std::string t=trim(l);if(t.empty())continue;if(t.size()<minLen||t.size()>maxLen)return false;for(char c:t)if(c<'0'||c>'9')return false;out=t;return true;}return false;}
+inline bool bareDigits(const std::string &reply,size_t minLen,size_t maxLen,std::string &out){for(const std::string &l:splitLines(reply)){std::string t=trim(l);if(t.size()<minLen||t.size()>maxLen||t.empty())continue;bool ok=true;for(char c:t)if(c<'0'||c>'9'){ok=false;break;}if(!ok)continue;out=t;return true;}return false;}
 inline bool parseIccid(const std::string &reply,std::string &iccid){for(const std::string &l:splitLines(reply)){std::string r;if(!afterPrefix(l,"+ICCID",r))continue;if(r.size()<18||r.size()>22)return false;for(size_t i=0;i<r.size();i++){char c=r[i];if((c<'0'||c>'9')&&!(i+1==r.size()&&(c=='F'||c=='f')))return false;}iccid=r;return true;}return false;}
 inline bool parseCgmr(const std::string &reply,std::string &rev){for(const std::string &l:splitLines(reply)){std::string r;if(afterPrefix(l,"+CGMR",r)&&!r.empty()){rev=r;return true;}}return false;}
 // decimal, or hex with a 0x prefix; 1..8 digits so it fits in 32 bits
@@ -138,7 +138,7 @@ inline bool parseRxGet(const std::string &reply,std::string &data,int &rest){siz
 inline bool cipOpenOk(const std::string &reply,int link){for(const std::string &l:splitLines(reply)){std::string r;if(!afterPrefix(l,"+CIPOPEN",r))continue;auto f=splitFields(r);int a,b;if(f.size()==2&&toInt(f[0],a)&&toInt(f[1],b)&&a==link&&b==0)return true;}return false;}
 inline int cipSendConfirmed(const std::string &reply){int out=-1;for(const std::string &l:splitLines(reply)){std::string r;if(!afterPrefix(l,"+CIPSEND",r))continue;auto f=splitFields(r);int v;out=f.size()==3&&toInt(f[2],v)?v:-1;}return out;}
 // 3GPP TS 24.008 timers: first unit (ascending) where ceil(s/unit)<=31; clamps to the largest unit at 31
-inline std::string timerBits(uint32_t s,const uint32_t *unit,const char *const *bits,int n){int i=0;uint32_t v=31;for(;i<n;i++){uint32_t q=(s+unit[i]-1)/unit[i];if(q<=31){v=q;break;}}if(i==n){i=n-1;v=31;}std::string o=bits[i];for(int b=4;b>=0;b--)o+=((v>>b)&1)?'1':'0';return o;}
+inline std::string timerBits(uint32_t s,const uint32_t *unit,const char *const *bits,int n){int i=0;uint32_t v=31;for(;i<n;i++){uint32_t q=s/unit[i]+(s%unit[i]!=0);if(q<=31){v=q;break;}}if(i==n){i=n-1;v=31;}std::string o=bits[i];for(int b=4;b>=0;b--)o+=((v>>b)&1)?'1':'0';return o;}
 inline std::string t3412Bits(uint32_t s){static const uint32_t u[7]={2,30,60,600,3600,36000,1152000};static const char *const b[7]={"011","100","101","000","001","010","110"};return timerBits(s,u,b,7);}
 inline std::string t3324Bits(uint32_t s){static const uint32_t u[3]={2,60,360};static const char *const b[3]={"000","001","010"};return timerBits(s,u,b,3);}
 inline std::string tcpOpenCommand(int l,const std::string &host,int port){return "AT+CIPOPEN="+std::to_string(l)+",\"TCP\",\""+host+"\","+std::to_string(port);}

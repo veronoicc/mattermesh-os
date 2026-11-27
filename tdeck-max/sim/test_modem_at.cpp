@@ -172,6 +172,7 @@ int main(){
     assert(cdnscfgCommand("1.1.1.1","")=="AT+CDNSCFG=1.1.1.1"&&cdnscfgCommand("1.1.1.1","8.8.8.8")=="AT+CDNSCFG=1.1.1.1,8.8.8.8"&&cdnsgipCommand("coap.me")=="AT+CDNSGIP=\"coap.me\""&&cpingCommand("1.1.1.1",4)=="AT+CPING=\"1.1.1.1\",1,4,64,1000,10000,255");
     string o;
     assert(bareDigits("\r\n351602000330570\r\n\r\nOK\r\n",14,17,o)&&o=="351602000330570"&&!bareDigits("ERROR",14,17,o)&&!bareDigits("123",14,17,o)&&!bareDigits("35160200033057x",14,17,o));
+    assert(bareDigits("\r\nPB DONE\r\n351602000330570\r\nOK\r\n",14,17,o)&&o=="351602000330570"&&t3412Bits(4294967295u)=="11011111");
     string ic;assert(parseIccid("+ICCID: 89860318760238610932",ic)&&ic=="89860318760238610932"&&!parseIccid("+ICCID: 12",ic));
     string rv;assert(parseCgmr("+CGMR: A35B01A7600C",rv)&&rv=="A35B01A7600C"&&!parseCgmr("+CGMR:",rv));
     const char *junk2[]={"+CPSI:","+CPSI: LTE,,,,,,,,,,,,,","+CPSI: GSM,","+CCLK:","+CCLK: \"\"","+CCLK: \"26/11/27,14:30:00+\"","+CDNSGIP:","+CDNSGIP: 1,","+CPING: 3","+CIPRXGET: 2,","+CIPRXGET: 2,1,99999999999,0\n","+CIPOPEN:","+CIPSEND: 1,"};
