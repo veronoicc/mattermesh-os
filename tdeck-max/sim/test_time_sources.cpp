@@ -23,5 +23,6 @@ int main(){
  timeSyncBegin();assert(!timeSyncCellular(1000));assert(timeSyncCellular(epoch)&&applied==epoch&&timeSyncState().source==TimeSource::Cellular);assert(timeSyncCellular(epoch+60));
  fakeNTPCallback(&ntp);timeSyncLoop();assert(timeSyncState().source==TimeSource::WiFi&&!timeSyncCellular(epoch+120));
  timeSyncBegin();assert(timeSyncManual(epoch)&&!timeSyncCellular(epoch+1));
+ timeSyncBegin();fakeWiFiStatus=0;fakeMillis+=70000;assert(timeSyncGPS(epoch,true,true)&&timeSyncState().source==TimeSource::GPS&&!timeSyncCellular(epoch+1));
  std::cout<<"PASS: real time service with mocked hardware, Wi-Fi skips GPS, NTP completion, fresh GPS fix clears banner immediately, stale/no-fix rejection, resync interval\n";
 }

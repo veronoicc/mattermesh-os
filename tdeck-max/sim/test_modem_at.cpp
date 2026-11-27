@@ -160,6 +160,7 @@ int main(){
     PingSummary q;parseCping("+CPING: 1,1.2.3.4,64,58,52\r\n",q);assert(q.ip=="1.2.3.4"&&!q.done);
     string d;int rest=0;
     assert(parseRxGet("+CIPRXGET: 2,1,4,4\n"+string("\x70\x00\x12\x34",4),d,rest)&&d==string("\x70\x00\x12\x34",4)&&rest==4);
+    assert(parseRxGet("+CIPRXGET: 2,1,4,4,\"1.2.3.4:5683\"\n"+string("\x70\x00\x12\x34",4),d,rest)&&d==string("\x70\x00\x12\x34",4)&&rest==4);
     assert(!parseRxGet("+CIPRXGET: 2,1,6,0\n"+string("\x70\x00\x12\x34",4),d,rest)&&!parseRxGet("junk",d,rest));
     assert(cipOpenOk("OK\n+CIPOPEN: 3,0\n",3)&&!cipOpenOk("+CIPOPEN: 3,4\n",3)&&!cipOpenOk("+CIPOPEN: 13,0\n",3));
     assert(cipSendConfirmed("OK\n+CIPSEND: 1,4,4\n")==4&&cipSendConfirmed("+CIPSEND: 1,4,-1")==-1&&cipSendConfirmed("OK")==-1);

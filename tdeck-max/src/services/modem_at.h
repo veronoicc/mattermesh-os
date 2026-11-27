@@ -133,7 +133,7 @@ inline void parseCping(const std::string &reply,PingSummary &p){for(const std::s
   else if(f.size()>=7&&f[0]=="3"){int a,b,c,d,e,g;if(toInt(f[1],a)&&toInt(f[2],b)&&toInt(f[3],c)&&toInt(f[4],d)&&toInt(f[5],e)&&toInt(f[6],g)){p.sent=a;p.received=b;p.lost=c;p.minMs=d;p.maxMs=e;p.avgMs=g;p.done=true;}}}}
 // "+CIPRXGET: 2,<link>,<read>,<rest>" line, then exactly <read> raw bytes after the first '\n'
 inline bool parseRxGet(const std::string &reply,std::string &data,int &rest){size_t p=reply.find("+CIPRXGET: 2,");if(p==std::string::npos)return false;size_t nl=reply.find('\n',p);if(nl==std::string::npos)return false;
-  std::string r;if(!afterPrefix(reply.substr(p,nl-p),"+CIPRXGET",r))return false;auto f=splitFields(r);int rd,rs;if(f.size()!=4||f[0]!="2"||!toInt(f[2],rd)||!toInt(f[3],rs)||rd<0||reply.size()-(nl+1)<size_t(rd))return false;
+  std::string r;if(!afterPrefix(reply.substr(p,nl-p),"+CIPRXGET",r))return false;auto f=splitFields(r);int rd,rs;if(f.size()<4||f[0]!="2"||!toInt(f[2],rd)||!toInt(f[3],rs)||rd<0||reply.size()-(nl+1)<size_t(rd))return false;// UDP firmware may append the sender address
   data=reply.substr(nl+1,size_t(rd));rest=rs;return true;}
 inline bool cipOpenOk(const std::string &reply,int link){for(const std::string &l:splitLines(reply)){std::string r;if(!afterPrefix(l,"+CIPOPEN",r))continue;auto f=splitFields(r);int a,b;if(f.size()==2&&toInt(f[0],a)&&toInt(f[1],b)&&a==link&&b==0)return true;}return false;}
 inline int cipSendConfirmed(const std::string &reply){int out=-1;for(const std::string &l:splitLines(reply)){std::string r;if(!afterPrefix(l,"+CIPSEND",r))continue;auto f=splitFields(r);int v;out=f.size()==3&&toInt(f[2],v)?v:-1;}return out;}

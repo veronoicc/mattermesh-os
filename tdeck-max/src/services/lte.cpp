@@ -80,8 +80,9 @@ bool resolve(const std::string &host,std::string &ipv4,uint32_t timeoutMs){
 PingResult ping(const std::string &host,int count,uint32_t timeoutMs){
  PingResult out;if(!cellularDataUp()||host.empty()||host.size()>254||!modem_at::atSafe(host))return out;
  count=std::max(1,std::min(count,5));
- modem::Cmd c;c.text=modem_at::cpingCommand(host,count);c.timeoutMs=9000;c.after="+CPING: 3";c.afterMs=timeoutMs;
- std::string r;modem_at::PingSummary p;if(!modem_link::exec(c,timeoutMs+12000,r))return out;
+ uint32_t afterMs=std::max<uint32_t>(timeoutMs,uint32_t(count)*10000u+5000u);// each echo may wait its own 10 s
+ modem::Cmd c;c.text=modem_at::cpingCommand(host,count);c.timeoutMs=9000;c.after="+CPING: 3";c.afterMs=afterMs;
+ std::string r;modem_at::PingSummary p;if(!modem_link::exec(c,afterMs+12000,r))return out;
  modem_at::parseCping(r,p);out.ip=p.ip;out.sent=p.sent;out.received=p.received;out.lost=p.lost;out.minMs=p.minMs;out.avgMs=p.avgMs;out.maxMs=p.maxMs;out.ok=p.done&&p.received>0;return out;}
 }
 }
