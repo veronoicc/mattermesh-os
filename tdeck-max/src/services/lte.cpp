@@ -31,11 +31,11 @@ static bool sendLink(const std::string &text,const uint8_t *data,size_t n){
 // AT+CIPRXGET=2: at most min(cap,1500) bytes; false when the module refused or the reply is torn.
 static int recvLink(int l,uint8_t *out,size_t cap){
  modem::Cmd c;c.text=modem_at::rxGetCommand(l,std::min<size_t>(cap,1500));c.rawPrefix="+CIPRXGET: 2,";c.timeoutMs=8000;
- std::string r,data;int rest=0;bool ok=modem_link::exec(c,12000,r);
- if(!ok){modem_link::withEngine([&](modem::Engine &e){e.linkDrained(l);});return 0;}
- if(!modem_at::parseRxGet(r,data,rest))return 0;
+ // the ready flag clears inside done (under the engine lock) so a +CIPRXGET: 1 URC arriving after the reply is never wiped
+ c.done=[l](bool ok,const std::string &r){std::string d;int rest=0;if(!ok||(modem_at::parseRxGet(r,d,rest)&&rest<=0))modem_link::engineInDone()->linkDrained(l);};
+ std::string r,data;int rest=0;
+ if(!modem_link::exec(c,12000,r)||!modem_at::parseRxGet(r,data,rest))return 0;
  size_t have=std::min(cap,data.size());memcpy(out,data.data(),have);
- if(rest<=0)modem_link::withEngine([&](modem::Engine &e){e.linkDrained(l);});
  return int(have);}
 
 bool TcpSocket::open(const std::string &host,uint16_t port,uint32_t timeoutMs){
