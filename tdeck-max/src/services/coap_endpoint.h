@@ -30,7 +30,7 @@ public:
     return add(x,now);
   }
   int observe(const Message &req,ObserveHandler h,uint32_t now){
-    Exchange x;x.kind=Kind::Obs;x.base=req;strip(x.base);x.base.payload.clear();x.oh=h;x.szx1=x.szx2=prm.blockSzx;
+    Exchange x;x.kind=Kind::Obs;x.base=req;strip(x.base);x.base.payload.clear();x.base.code=Get;x.oh=h;x.szx1=x.szx2=prm.blockSzx;
     return add(x,now);
   }
   int ping(ResponseHandler done,uint32_t now){Exchange x;x.kind=Kind::Ping;x.rh=done;x.id=nextId++;int id=x.id;xs.push_back(x);startQueued(now);return id;}
@@ -228,7 +228,8 @@ private:
     } else {
       if(!(good&&hasObs)){ObserveHandler h=x.oh;xs.erase(xs.begin()+i);if(h)h(Result::Ok,m,false);return;}
       v&=0xFFFFFF;
-      if(notif){
+      // A NON/CON arriving during re-registration matches the same token but is still a notification: keep the freshness test.
+      if(notif||(m.type!=Type::Ack&&x.seqAt!=0)){
         bool fresh=(x.seq<v&&v-x.seq<(1u<<23))||(x.seq>v&&x.seq-v>(1u<<23))||now-x.seqAt>128000;
         if(!fresh)return;
       }

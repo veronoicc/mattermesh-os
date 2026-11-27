@@ -43,7 +43,7 @@ int main(){
    for(size_t i=1;i<5;i++)assert(t.out[i]==t.out[0]);
    uint32_t Tm=at[1]-t0;assert(Tm>=2000&&Tm<=3010);
    for(int k=1;k<=4;k++){int64_t e=int64_t(at[k]-t0)-int64_t((1<<k)-1)*Tm;assert(e>=-160&&e<=10);}
-   assert(tmo-t0>=31*2000u&&tmo-t0<=31*3000u+10&&tmo-at[4]>=16*2000u);
+   assert(int64_t(tmo-t0)-int64_t(31*Tm)>=-320&&int64_t(tmo-t0)-int64_t(31*Tm)<=320&&tmo-at[4]>=16*2000u);
    push(t,ackFor(rq,Content,"late"));step(ep,now,100);assert(g.n==1);}
   // 3 separate response
   {FT t;Endpoint ep(t,rng);Got g;uint32_t now=1000;
@@ -144,6 +144,14 @@ int main(){
    assert(o.pl.size()==6&&t.out.size()==outs+1);Message ak=dec(t.out.back());assert(ak.type==Type::Ack&&ak.code==Empty&&ak.id==n.id);
    n=mk(Type::Non,NotFound,tok,"");push(t,n);ep.poll(now);
    assert(o.pl.size()==7&&o.r[6]==Result::Ok&&!o.reg[6]&&ep.observations()==0&&ep.idle());}
+  // 14b observe forces GET; reordered older NON during re-registration is dropped
+  {FT t;Endpoint ep(t,rng);ObsRec o;uint32_t now=1000;Message q;q.add(Opt::UriPath,"obs");assert(q.code==0);
+   ep.observe(q,orec(o),now);Message rq=dec(t.out.back());assert(rq.code==0x01);
+   Message a=ackFor(rq,Content,"v5");a.addUint(Opt::Observe,5);push(t,a);step(ep,now,10);
+   step(ep,now,65100);assert(t.out.size()==2);Message rr=dec(t.out.back());assert(rr.token==rq.token);
+   size_t n0=o.pl.size();
+   Message n=mk(Type::Non,Content,rq.token,"v4");n.addUint(Opt::Observe,4);push(t,n);step(ep,now,10);assert(o.pl.size()==n0);
+   n=mk(Type::Non,Content,rq.token,"v6");n.addUint(Opt::Observe,6);push(t,n);step(ep,now,10);assert(o.pl.size()==n0+1&&o.pl.back()=="v6");}
   // 15 cancel
   {FT t;Endpoint ep(t,rng);ObsRec o;uint32_t now=1000;
    int id=ep.observe(getReq("obs"),orec(o),now);Message rq=dec(t.out.back());
