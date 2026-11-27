@@ -17,6 +17,11 @@ struct ModemStatus {
  int csq=99,bars=0;// raw +CSQ (99 unknown) and 0..4
  int rat=0;// 0 unknown, 1 2G, 2 3G, 3 4G
  bool simReady=false,roaming=false;
+ std::string imei,iccid,imsi,firmware;// read once per modem start, after the SIM is ready
+ LteCell cell;// AT+CPSI? on every registered poll
+ uint32_t netEpoch=0,netEpochAt=0;// UTC from AT+CCLK? and the engine ms() it was read at; 0 = none yet
+ bool udpPackets=false;// AT+CIPCCFG accepted udpRecvmode=1: one AT+CIPRXGET=2 returns one datagram
+ int8_t ratApplied=0,psmApplied=0,edrxApplied=0;// 0 not sent, 1 OK, -1 refused by the module
  int smsCount=0,smsUnread=0;
  uint32_t revision=0;// changes with every field above
 };

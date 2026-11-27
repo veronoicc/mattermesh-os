@@ -6,7 +6,7 @@ using namespace modem;
 struct Fake:Io {
  uint32_t t=0;std::string rx,tx,cmds;bool railOn=false,key=false,keyPulsed=false,coldStart=true,responsive=false,wasKey=false;
  std::string cpin="+CPIN: READY",pinReply,cereg="+CEREG: 0,1,\"1A2B\",\"0123\",7",creg="+CREG: 0,0",model="A7682E";int pins=0;bool wrongPin=false;
- std::string cmgl="+CMGL: 1,\"REC UNREAD\",\"002B00330039\",\"\",\"26/11/11,10:20:30+04\",145,4\r\n00480069\r\n";std::string rxData;bool netOpenFail=false;std::string mute;
+ std::string cmgl="+CMGL: 1,\"REC UNREAD\",\"002B00330039\",\"\",\"26/11/11,10:20:30+04\",145,4\r\n00480069\r\n";std::string rxData;bool netOpenFail=false,cipccfgFail=false,psmFail=false;std::string mute;
  int read()override{if(rx.empty())return -1;int c=(unsigned char)rx[0];rx.erase(0,1);return c;}
  uint32_t ms()override{return t;}
  void rail(bool on)override{railOn=on;if(!on){responsive=false;coldStart=true;}else if(!coldStart)responsive=true;}
@@ -30,6 +30,11 @@ struct Fake:Io {
   else if(c=="AT+CIPCLOSE=0")reply("\r\nOK\r\n\r\n+CIPCLOSE: 0,0\r\n");
   else if(c.rfind("AT+CIPRXGET=2,",0)==0){reply("\r\n+CIPRXGET: 2,0,"+std::to_string(rxData.size())+",0\r\n"+rxData+"\r\nOK\r\n");}
   else if(c=="AT+CPOF")ok();
+  else if(c=="AT+CGSN")ok("351602000330570");else if(c=="AT+CICCID")ok("+ICCID: 89860318760238610932");else if(c=="AT+CIMI")ok("460010222028133");else if(c=="AT+CGMR")ok("+CGMR: A35B01A7600C");
+  else if(c=="AT+CPSI?")ok("+CPSI: LTE,Online,262-01,0x1A2B,26511617,123,EUTRAN-BAND20,6300,5,5,25,60,40,12");
+  else if(c=="AT+CCLK?")ok("+CCLK: \"26/11/27,14:30:00+04\"");
+  else if(c.rfind("AT+CIPCCFG=",0)==0){if(cipccfgFail)reply("\r\nERROR\r\n");else ok();}
+  else if(c.rfind("AT+CPSMS=",0)==0){if(psmFail)reply("\r\nERROR\r\n");else ok();}
   else ok();}
 };
 static void run(Fake &f,Engine &e,uint32_t ms){for(uint32_t i=0;i<ms;i+=10){f.t+=10;e.tick();}}
@@ -108,6 +113,19 @@ int main(){
  {// A modem that never answers ends in Failed after the sync window, then retries.
   Fake f;f.coldStart=true;Engine e(f);e.configure(cfgOn());e.setWanted(true);
   for(int i=0;i<5000;i++){f.t+=10;f.responsive=false;e.tick();}assert(e.status().phase==ModemPhase::Failed);
+ }
+ {// LTE extras: identity, serving cell, network time, RAT, PSM/eDRX, UDP packet mode, DNS.
+  Fake f;f.coldStart=false;Engine e(f);e.configure(cfgOn());e.setWanted(true);run(f,e,20000);auto s=e.status();
+  assert(s.imei=="351602000330570"&&s.iccid=="89860318760238610932"&&s.imsi=="460010222028133"&&s.firmware=="A35B01A7600C");
+  assert(s.cell.system=="LTE"&&s.cell.rsrp==-80&&s.cell.rsrq10==-75&&s.cell.rssi==-70&&s.cell.snr==12&&s.cell.tac==6699&&s.cell.band=="EUTRAN-BAND20");
+  assert(s.netEpoch==1795786200u&&sent(f,"AT+CNMP=2")&&s.ratApplied==1&&sent(f,"AT+CPSMS=0")&&sent(f,"AT+CEDRXS=0")&&s.psmApplied==1&&s.edrxApplied==1);
+  auto c=cfgOn();c.rat=device::RatMode::LteOnly;e.configure(c);run(f,e,2000);assert(sent(f,"AT+CNMP=38"));
+  c.psm=true;c.psmTauS=3600;c.psmActiveS=60;c.edrx=true;e.configure(c);run(f,e,2000);assert(sent(f,"AT+CPSMS=1,,,\"00000110\",\"00011110\"")&&sent(f,"AT+CEDRXS=1,4,\"0101\""));
+  Fake g;g.coldStart=false;g.psmFail=true;Engine h(g);h.configure(cfgOn());h.setWanted(true);run(g,h,20000);assert(h.status().psmApplied==-1&&h.status().edrxApplied==1);
+  Fake d;d.coldStart=false;auto dc=cfgOn();dc.dns1="1.1.1.1";dc.dns2="8.8.8.8";Engine k(d);k.configure(dc);k.setWanted(true);k.setDataWanted(true);run(d,k,12000);
+  assert(k.status().udpPackets&&d.cmds.find("AT+CIPCCFG=10,0,0,1,0,0,500,1")<d.cmds.find("AT+CGACT=1,1")&&sent(d,"AT+CDNSCFG=1.1.1.1,8.8.8.8")&&k.status().data==DataPhase::Online);
+  dc.dns1="9.9.9.9";k.configure(dc);run(d,k,12000);assert(sent(d,"AT+CDNSCFG=9.9.9.9,8.8.8.8")&&d.cmds.find("AT+NETCLOSE")!=std::string::npos&&d.cmds.find("AT+NETOPEN",d.cmds.find("AT+NETCLOSE"))!=std::string::npos&&k.status().data==DataPhase::Online);
+  Fake q;q.coldStart=false;q.cipccfgFail=true;Engine m(q);m.configure(cfgOn());m.setWanted(true);m.setDataWanted(true);run(q,m,12000);assert(!m.status().udpPackets&&m.status().data==DataPhase::Online);
  }
  std::cout<<"PASS: modem engine power/PIN/registration/data/SMS/socket sequences\n";
 }
