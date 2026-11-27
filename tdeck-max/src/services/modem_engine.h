@@ -7,7 +7,7 @@
 #include <functional>
 #include "services/modem_at.h"
 #include "services/modem_status.h"
-#include "services/cellular_settings.h"
+#include "services/lte_settings.h"
 // Non-blocking AT engine for the SIMCom A7682E / A7670G: tick() reads what arrived, completes the running command and starts
 // the next one, so a caller (the modem task, a host test) never waits inside it. Sequence: rail on, AT probe, PWRKEY pulse
 // when silent, sync, init, SIM / PIN, registration, data bearer (AT+NETOPEN), SMS. Pure: the UART and the board pins are the Io.
@@ -30,7 +30,7 @@ public:
  explicit Engine(Io &io):io(io){}
  std::function<void(const std::vector<modem_at::ParsedSms>&)> onSmsList;// whole inbox, after every AT+CMGL
  std::function<void()> onSmsAlert;// +CMTI or a failed send: the cache is stale
- void configure(const device::CellularSettings &c){bool pin=c.pin!=cfg.pin;bool bearer=c.apn!=cfg.apn||c.apnUser!=cfg.apnUser||c.apnPass!=cfg.apnPass||c.roaming!=cfg.roaming;cfg=c;if(pin)pinTried=false;if(bearer)dataRestart=true;}
+ void configure(const device::LteSettings &c){bool pin=c.pin!=cfg.pin;bool bearer=c.apn!=cfg.apn||c.apnUser!=cfg.apnUser||c.apnPass!=cfg.apnPass||c.roaming!=cfg.roaming||c.dns1!=cfg.dns1||c.dns2!=cfg.dns2;cfg=c;if(pin)pinTried=false;if(bearer)dataRestart=true;}
  void setWanted(bool on){want=on;}
  void setDataWanted(bool on){dataWanted=on;}
  bool textUcs2()const{return ucs2;}// the module returns numbers and texts as UCS2 hex
@@ -47,7 +47,7 @@ public:
  void tick(){uint32_t now=io.ms();pump(now);if(cur&&int32_t(now-deadline)>=0){finish(false,"timeout");}if(!cur)advance(now);}
 private:
  enum class P:uint8_t {Off,RailWait,Probe,Pulse,Sync,Init,Sim,Net,Stopping};
- Io &io;device::CellularSettings cfg;device::ModemStatus st;P phase=P::Off;
+ Io &io;device::LteSettings cfg;device::ModemStatus st;P phase=P::Off;
  bool want=false,dataWanted=false,dataRestart=false,pinTried=false,smsDue=false,pulseHeld=false,roamingOk=true,netStep=false,dataBusy=false;
  uint32_t until=0,syncStart=0,nextPoll=0,nextOps=0,nextData=0,nextSms=0,smsPoll=0,rawLeft=0;int probes=0,simTries=0,stat4=0,stat2=0,act=-1;bool sawOk=false;
  std::deque<Cmd> queue;std::unique_ptr<Cmd> cur;uint32_t deadline=0;bool promptSent=false,awaitingAfter=false;std::string reply,line,raw;

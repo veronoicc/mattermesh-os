@@ -3,24 +3,15 @@
 #include <stddef.h>
 #include <string>
 #include <ctype.h>
-// Settings > Cellular (CellularSection): what the user chose, kept in NVS namespace "mmcell" by services/modem.cpp.
-// Pure (no Arduino) so the page logic and the host tests share it.
+// Settings > Cellular MQTT uplink/downlink (CellularSection), kept in NVS namespace "mmcell" by services/modem.cpp. The modem and network
+// settings live in services/lte_settings.h. Pure (no Arduino) so the page logic and the host tests share it.
 namespace device {
-// Which link the data uses (weather, map tiles, MQTT): see services/net_route.h.
-enum class NetMode:uint8_t {WifiOnly=0,WifiThenCell=1,CellOnly=2};
-constexpr int NetModeCount=3;
-inline const char *netModeName(NetMode m){return m==NetMode::WifiOnly?"Wi-Fi only":m==NetMode::CellOnly?"Cellular only":"Wi-Fi, then cellular";}
 struct CellularSettings {
- bool modem=false;// modem powered and started
- NetMode network=NetMode::WifiThenCell;
- bool roaming=false;// data allowed while roaming
- std::string pin,apn,apnUser,apnPass;
  bool mqtt=false,mqttTls=false;// MQTT uplink of the received mesh packets
  std::string host,mqttUser,mqttPass,region;uint16_t port=1883;
  bool downlink=false,dlSend=false,dlPublish=true;std::string dlToken;// MQTT downlink (mqtt_downlink.h): commands in with the shared token, "Allow sending", chat messages published
 };
-constexpr size_t CellularPinMax=8,CellularTextMax=63,CellularRegionMax=8;
-inline bool validSimPin(const std::string &s){if(s.empty())return true;if(s.size()<4||s.size()>CellularPinMax)return false;for(char c:s)if(c<'0'||c>'9')return false;return true;}
+constexpr size_t CellularTextMax=63,CellularRegionMax=8;
 inline bool validMqttHost(const std::string &s){if(s.empty()||s.size()>CellularTextMax)return false;for(char c:s)if(uint8_t(c)<=32||uint8_t(c)>=127)return false;return true;}
 inline bool validMqttPort(long p){return p>=1&&p<=65535;}
 // Region code (an IATA-style airport code in meshcoretomqtt topics): letters and digits, upper case, 1..CellularRegionMax.

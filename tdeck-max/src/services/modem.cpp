@@ -11,11 +11,11 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
-// NVS "mmcell": the settings (modem, net, roam, pin, apn, apnu, apnp, mqtt, mtls, host, mport, muser, mpass, region, dl, dlsend, dlpub, dltok) and the
-// unread SMS hashes ("unread"). The engine (modem_engine.h) runs in the "matter-modem" task; every access to it holds `lock`.
+// NVS "mmlte": the LTE settings (modem, net, roam, pin, apn, apnu, apnp, rat, dns1, dns2, clock, psm, tau, act, edrx, edrxv). NVS "mmcell": the MQTT settings
+// (mqtt, mtls, host, mport, muser, mpass, region, dl, dlsend, dlpub, dltok) and the unread SMS hashes ("unread"). The engine (modem_engine.h) runs in the "matter-modem" task; every access to it holds `lock`.
 // The XL9555 and Wire belong to the main loop, so the task only requests pin levels and modemLoop() applies them.
 namespace device {
-static CellularSettings cfg;static modem::Engine *engine=nullptr;static SemaphoreHandle_t lock=nullptr;static ExtensionIOXL9555 *expander=nullptr;static bool uartOn=false,taskOn=false;
+static LteSettings lte;static CellularSettings cell;static modem::Engine *engine=nullptr;static SemaphoreHandle_t lock=nullptr;static ExtensionIOXL9555 *expander=nullptr;static bool uartOn=false,taskOn=false;
 static std::atomic<bool> railWant{false},keyWant{false},dataUp{false};static std::atomic<uint8_t> netMode{uint8_t(NetMode::WifiThenCell)};
 static bool railApplied=false,keyApplied=false;static SmsInbox inbox;static std::deque<SmsMessage> incoming;static SmsSendState sendState;static DataWish wish;static uint32_t wishAt=0,smsRev=0;static bool riLow=false;
 static Preferences prefs;
@@ -29,41 +29,60 @@ struct UartIo:modem::Io {
  bool pinsSettled()override{return !expander||(railApplied==railWant.load()&&keyApplied==keyWant.load());}
 };
 static UartIo uartIo;
-static void load(){if(!prefs.begin("mmcell",false))return;cfg.modem=prefs.getBool("modem",false);cfg.network=NetMode(constrain(prefs.getUChar("net",uint8_t(NetMode::WifiThenCell)),0,NetModeCount-1));cfg.roaming=prefs.getBool("roam",false);
- cfg.pin=prefs.getString("pin","").c_str();cfg.apn=prefs.getString("apn","").c_str();cfg.apnUser=prefs.getString("apnu","").c_str();cfg.apnPass=prefs.getString("apnp","").c_str();
- cfg.mqtt=prefs.getBool("mqtt",false);cfg.mqttTls=prefs.getBool("mtls",false);cfg.host=prefs.getString("host","").c_str();cfg.port=uint16_t(prefs.getUInt("mport",defaultMqttPort(cfg.mqttTls)));cfg.mqttUser=prefs.getString("muser","").c_str();cfg.mqttPass=prefs.getString("mpass","").c_str();cfg.region=prefs.getString("region","").c_str();
- cfg.downlink=prefs.getBool("dl",false);cfg.dlSend=prefs.getBool("dlsend",false);cfg.dlPublish=prefs.getBool("dlpub",true);cfg.dlToken=prefs.getString("dltok","").c_str();
- size_t n=prefs.getBytesLength("unread")/sizeof(uint32_t);if(n&&n<=SmsUnreadMax){inbox.unreadHashes.resize(n);prefs.getBytes("unread",inbox.unreadHashes.data(),n*sizeof(uint32_t));}prefs.end();}
-static bool store(const CellularSettings &c){if(!prefs.begin("mmcell",false))return false;bool ok=true;
+static void loadLte(){if(!prefs.begin("mmlte",false))return;lte.modem=prefs.getBool("modem",false);lte.network=NetMode(constrain(prefs.getUChar("net",uint8_t(NetMode::WifiThenCell)),0,NetModeCount-1));lte.roaming=prefs.getBool("roam",false);
+ lte.pin=prefs.getString("pin","").c_str();lte.apn=prefs.getString("apn","").c_str();lte.apnUser=prefs.getString("apnu","").c_str();lte.apnPass=prefs.getString("apnp","").c_str();
+ lte.rat=RatMode(constrain(prefs.getUChar("rat",uint8_t(RatMode::Auto)),0,RatModeCount-1));lte.dns1=prefs.getString("dns1","").c_str();lte.dns2=prefs.getString("dns2","").c_str();lte.clockSync=prefs.getBool("clock",true);
+ lte.psm=prefs.getBool("psm",false);lte.psmTauS=prefs.getUInt("tau",3600);lte.psmActiveS=prefs.getUInt("act",60);lte.edrx=prefs.getBool("edrx",false);lte.edrxCode=uint8_t(constrain(prefs.getUChar("edrxv",5),0,15));prefs.end();}
+static bool storeLte(const LteSettings &c){if(!prefs.begin("mmlte",false))return false;bool ok=true;
  ok&=prefs.putBool("modem",c.modem)==1;ok&=prefs.putUChar("net",uint8_t(c.network))==1;ok&=prefs.putBool("roam",c.roaming)==1;
  auto text=[&](const char *key,const std::string &v){if(v.empty())ok&=!prefs.isKey(key)||prefs.remove(key);else ok&=prefs.putString(key,v.c_str())==v.size();};
- text("pin",c.pin);text("apn",c.apn);text("apnu",c.apnUser);text("apnp",c.apnPass);ok&=prefs.putBool("mqtt",c.mqtt)==1;ok&=prefs.putBool("mtls",c.mqttTls)==1;text("host",c.host);ok&=prefs.putUInt("mport",c.port)==sizeof(uint32_t);text("muser",c.mqttUser);text("mpass",c.mqttPass);text("region",c.region);
+ text("pin",c.pin);text("apn",c.apn);text("apnu",c.apnUser);text("apnp",c.apnPass);ok&=prefs.putUChar("rat",uint8_t(c.rat))==1;text("dns1",c.dns1);text("dns2",c.dns2);ok&=prefs.putBool("clock",c.clockSync)==1;
+ ok&=prefs.putBool("psm",c.psm)==1;ok&=prefs.putUInt("tau",c.psmTauS)==sizeof(uint32_t);ok&=prefs.putUInt("act",c.psmActiveS)==sizeof(uint32_t);ok&=prefs.putBool("edrx",c.edrx)==1;ok&=prefs.putUChar("edrxv",c.edrxCode)==1;prefs.end();return ok;}
+// Before the LTE settings had their own namespace they lived in "mmcell": move them over once. A key leaves "mmcell" only when its copy was written,
+// so a failed write retries next boot (and a backup of the old layout restored later migrates again).
+static void migrateLegacyLte(){Preferences old;if(!old.begin("mmcell",false))return;static const char *const keys[]={"modem","net","roam","pin","apn","apnu","apnp"};bool any=false;for(auto k:keys)any|=old.isKey(k);
+ if(any&&prefs.begin("mmlte",false)){for(auto k:keys){if(!old.isKey(k))continue;bool ok;
+   if(!strcmp(k,"modem")||!strcmp(k,"roam"))ok=prefs.putBool(k,old.getBool(k,false))==1;else if(!strcmp(k,"net"))ok=prefs.putUChar(k,old.getUChar(k,uint8_t(NetMode::WifiThenCell)))==1;
+   else{String v=old.getString(k,"");ok=v.length()?prefs.putString(k,v)==v.length():true;}
+   if(ok)old.remove(k);}
+  prefs.end();}
+ old.end();}
+static void loadCell(){if(!prefs.begin("mmcell",false))return;
+ cell.mqtt=prefs.getBool("mqtt",false);cell.mqttTls=prefs.getBool("mtls",false);cell.host=prefs.getString("host","").c_str();cell.port=uint16_t(prefs.getUInt("mport",defaultMqttPort(cell.mqttTls)));cell.mqttUser=prefs.getString("muser","").c_str();cell.mqttPass=prefs.getString("mpass","").c_str();cell.region=prefs.getString("region","").c_str();
+ cell.downlink=prefs.getBool("dl",false);cell.dlSend=prefs.getBool("dlsend",false);cell.dlPublish=prefs.getBool("dlpub",true);cell.dlToken=prefs.getString("dltok","").c_str();
+ size_t n=prefs.getBytesLength("unread")/sizeof(uint32_t);if(n&&n<=SmsUnreadMax){inbox.unreadHashes.resize(n);prefs.getBytes("unread",inbox.unreadHashes.data(),n*sizeof(uint32_t));}prefs.end();}
+static bool storeCell(const CellularSettings &c){if(!prefs.begin("mmcell",false))return false;bool ok=true;
+ auto text=[&](const char *key,const std::string &v){if(v.empty())ok&=!prefs.isKey(key)||prefs.remove(key);else ok&=prefs.putString(key,v.c_str())==v.size();};
+ ok&=prefs.putBool("mqtt",c.mqtt)==1;ok&=prefs.putBool("mtls",c.mqttTls)==1;text("host",c.host);ok&=prefs.putUInt("mport",c.port)==sizeof(uint32_t);text("muser",c.mqttUser);text("mpass",c.mqttPass);text("region",c.region);
  ok&=prefs.putBool("dl",c.downlink)==1;ok&=prefs.putBool("dlsend",c.dlSend)==1;ok&=prefs.putBool("dlpub",c.dlPublish)==1;text("dltok",c.dlToken);prefs.end();return ok;}
 static void saveUnread(){if(!prefs.begin("mmcell",false))return;if(inbox.unreadHashes.empty()){if(prefs.isKey("unread"))prefs.remove("unread");}else prefs.putBytes("unread",inbox.unreadHashes.data(),inbox.unreadHashes.size()*sizeof(uint32_t));prefs.end();}
 static void startUart(){if(uartOn)return;uartOn=true;pinMode(BOARD_A7682E_DTR,OUTPUT);digitalWrite(BOARD_A7682E_DTR,LOW);pinMode(BOARD_A7682E_RI,INPUT_PULLUP);Serial1.setRxBufferSize(4096);Serial1.begin(115200,SERIAL_8N1,BOARD_A7682E_TXD,BOARD_A7682E_RXD);}
 static void task(void*){for(;;){{Guard g;engine->tick();dataUp=engine->bearerUp();}vTaskDelay(pdMS_TO_TICKS(10));}}
 static void ensureTask(){if(taskOn||!engine)return;taskOn=true;xTaskCreatePinnedToCore(task,"matter-modem",8192,nullptr,2,nullptr,0);}
 void modemBegin(ExtensionIOXL9555 &io,bool ioReady){
- lock=xSemaphoreCreateMutex();load();netMode=uint8_t(cfg.network);expander=ioReady?&io:nullptr;
- if(expander){expander->pinMode(BOARD_XL9555_00_6609_EN,OUTPUT);expander->pinMode(BOARD_XL9555_10_PWRKEY_EN,OUTPUT);expander->digitalWrite(BOARD_XL9555_10_PWRKEY_EN,LOW);if(!cfg.modem)expander->digitalWrite(BOARD_XL9555_00_6609_EN,LOW);}// a modem left powered stays so until the engine asks (railApplied false: the first request is written)
+ lock=xSemaphoreCreateMutex();migrateLegacyLte();loadLte();loadCell();netMode=uint8_t(lte.network);expander=ioReady?&io:nullptr;
+ if(expander){expander->pinMode(BOARD_XL9555_00_6609_EN,OUTPUT);expander->pinMode(BOARD_XL9555_10_PWRKEY_EN,OUTPUT);expander->digitalWrite(BOARD_XL9555_10_PWRKEY_EN,LOW);if(!lte.modem)expander->digitalWrite(BOARD_XL9555_00_6609_EN,LOW);}// a modem left powered stays so until the engine asks (railApplied false: the first request is written)
  // The audio route and amplifier pins stay with audio.cpp: AUDIO_SEL low keeps the codec on the speaker.
  engine=new modem::Engine(uartIo);
  engine->onSmsList=[](const std::vector<modem_at::ParsedSms> &list){auto fresh=inbox.merge(list);for(auto &m:fresh){if(incoming.size()>=8)incoming.pop_front();incoming.push_back(m);}saveUnread();smsRev++;};
- engine->configure(cfg);engine->setWanted(cfg.modem);
- if(cfg.modem)startUart();
+ engine->configure(lte);engine->setWanted(lte.modem);
+ if(lte.modem)startUart();
  ensureTask();}
-bool modemEnabled(){return cfg.modem;}
-const CellularSettings &cellularSettings(){return cfg;}
-CellularSettings cellularSettingsCopy(){if(!lock)return cfg;Guard g;return cfg;}
-bool cellularApply(const CellularSettings &next){
- bool ok=store(next);{Guard g;cfg=next;netMode=uint8_t(next.network);if(next.modem)startUart();engine->configure(next);engine->setWanted(next.modem);}
+bool modemEnabled(){return lte.modem;}
+const LteSettings &lteSettings(){return lte;}
+LteSettings lteSettingsCopy(){if(!lock)return lte;Guard g;return lte;}
+bool lteApply(const LteSettings &next){
+ bool ok=storeLte(next);{Guard g;lte=next;netMode=uint8_t(next.network);if(next.modem)startUart();engine->configure(next);engine->setWanted(next.modem);}
  return ok;}
+const CellularSettings &cellularSettings(){return cell;}
+CellularSettings cellularSettingsCopy(){if(!lock)return cell;Guard g;return cell;}
+bool cellularApply(const CellularSettings &next){bool ok=storeCell(next);{Guard g;cell=next;}return ok;}
 void modemLoop(){
  if(!engine)return;
  if(expander){bool r=railWant,k=keyWant;if(r!=railApplied){expander->digitalWrite(BOARD_XL9555_00_6609_EN,r?HIGH:LOW);railApplied=r;}if(k!=keyApplied){expander->digitalWrite(BOARD_XL9555_10_PWRKEY_EN,k?HIGH:LOW);keyApplied=k;}}
  uint32_t now=millis();
  if(uartOn){bool low=digitalRead(BOARD_A7682E_RI)==LOW;if(low&&!riLow){Guard g;engine->refreshSms();}riLow=low;}
- if(uint32_t(now-wishAt)>=500){wishAt=now;bool w=wish.update(cfg.network,wifiConnected(),now)&&cfg.modem;Guard g;engine->setDataWanted(w);}}
+ if(uint32_t(now-wishAt)>=500){wishAt=now;bool w=wish.update(lte.network,wifiConnected(),now)&&lte.modem;Guard g;engine->setDataWanted(w);}}
 ModemStatus modemStatus(){if(!engine)return ModemStatus();Guard g;ModemStatus s=engine->status();s.smsCount=int(inbox.list.size());s.smsUnread=inbox.unreadCount();s.revision=s.revision*31u+uint32_t(s.smsCount)*7u+uint32_t(s.smsUnread)*13u+smsRev;return s;}
 bool cellularDataUp(){return dataUp.load();}
 NetPath netPath(){return netRoute(NetMode(netMode.load()),wifiConnected(),dataUp.load());}

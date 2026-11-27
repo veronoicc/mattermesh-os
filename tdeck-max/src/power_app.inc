@@ -9,14 +9,14 @@ static bool powerPage(){return !deviceLocked&&screen==Screen::Section&&(section=
 // What the settings amount to right now, read from the services the profile writes to.
 static device::ProfileSettings profileNow(){
  device::ProfileSettings p;auto m=device::motionState();auto pw=device::powerState();auto sl=device::sleepSettings();
- p.gps=device::locationState().userEnabled;p.modem=device::cellularSettings().modem;p.motion=m.enabled;p.raise=m.raise;p.wifi=device::wifiOn();p.ble=device::bleOn();
+ p.gps=device::locationState().userEnabled;p.modem=device::lteSettings().modem;p.motion=m.enabled;p.raise=m.raise;p.wifi=device::wifiOn();p.ble=device::bleOn();
  p.displayS=pw.displaySeconds;p.keyboardS=pw.keyboardSeconds;p.sleep=sl.enabled;p.sleepDelayS=sl.delayS;p.stayAwakeUsb=sl.stayAwakeUsb;return p;}
 static device::Profile profileResolved(){if(!profileLoaded){profileLoaded=true;profileSaved=device::profileFromByte(uint8_t(device::prefGetInt("mmprofile","p",int(device::Profile::Normal))));}return device::resolveProfile(profileSaved,profileNow());}
 // Writes a preset through the settings' own setters (the same ones their pages use); the profile is remembered when it was stored, and shows as Custom as soon as any of them differs.
 static bool profileApply(device::Profile p){
  if(!device::profileHasPreset(p))return false;const auto &t=device::profilePreset(p);int failed=0;
  if(device::locationState().userEnabled!=t.gps&&!device::locationEnabled(t.gps))failed++;
- {auto c=device::cellularSettingsCopy();if(c.modem!=t.modem){c.modem=t.modem;if(!device::cellularApply(c))failed++;}}
+ {auto c=device::lteSettingsCopy();if(c.modem!=t.modem){c.modem=t.modem;if(!device::lteApply(c))failed++;}}
  {auto m=device::motionState();if(m.enabled!=t.motion&&!device::motionEnable(t.motion))failed++;if(m.raise!=t.raise&&!device::motionRaiseToWake(t.raise))failed++;}
  if(device::wifiOn()!=t.wifi)device::wifiEnabled(t.wifi);if(device::bleOn()!=t.ble)device::bleEnabled(t.ble);
  {auto pw=device::powerState();if(pw.displaySeconds!=t.displayS&&!device::timeout(false,t.displayS))failed++;if(pw.keyboardSeconds!=t.keyboardS&&!device::timeout(true,t.keyboardS))failed++;}

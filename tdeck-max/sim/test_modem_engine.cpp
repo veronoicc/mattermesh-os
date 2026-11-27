@@ -34,7 +34,7 @@ struct Fake:Io {
 };
 static void run(Fake &f,Engine &e,uint32_t ms){for(uint32_t i=0;i<ms;i+=10){f.t+=10;e.tick();}}
 static bool sent(Fake &f,const char *s){return f.cmds.find(s)!=std::string::npos;}
-static device::CellularSettings cfgOn(){device::CellularSettings c;c.modem=true;c.apn="internet.test";c.network=device::NetMode::CellOnly;return c;}
+static device::LteSettings cfgOn(){device::LteSettings c;c.modem=true;c.apn="internet.test";c.network=device::NetMode::CellOnly;return c;}
 int main(){
  using device::ModemPhase;using device::DataPhase;
  {// Cold start: silent modem, the rail comes on, AT probes fail, PWRKEY is pulsed, then init, SIM, registration.

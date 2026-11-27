@@ -93,11 +93,11 @@ int main(){
  assert(fileName(0,0,0,0,0,0)=="mm-00000000-000000.mmb");
  // Options: what goes into the file.
  {Options o;assert(o.passwords&&!o.privateKey&&!o.encrypt);}
- assert(secretKey("mmconnect","networks")&&secretKey("mmcell","pin")&&secretKey("mmcell","apnp")&&secretKey("mmcell","mpass")&&secretKey("mmble","pin")&&secretKey("mmrlink","pin")&&secretKey("mmweb","code")&&secretKey("mmweb","tok")&&!secretKey("mmcell","apn")&&!secretKey("mmui","homewg"));
- {std::vector<NvsRecord> all=sample().nvs;all.push_back({"mmsec","hash",NvsBlob,Bytes(32,1)});all.push_back({"mmcell","pin",NvsStr,bytes("1234")});all.push_back({"mmcell","apn",NvsStr,bytes("internet")});
+ assert(secretKey("mmconnect","networks")&&secretKey("mmlte","pin")&&secretKey("mmlte","apnp")&&secretKey("mmcell","mpass")&&secretKey("mmble","pin")&&secretKey("mmrlink","pin")&&secretKey("mmweb","code")&&secretKey("mmweb","tok")&&!secretKey("mmlte","apn")&&!secretKey("mmcell","pin")&&!secretKey("mmui","homewg"));
+ {std::vector<NvsRecord> all=sample().nvs;all.push_back({"mmsec","hash",NvsBlob,Bytes(32,1)});all.push_back({"mmlte","pin",NvsStr,bytes("1234")});all.push_back({"mmlte","apn",NvsStr,bytes("internet")});
   auto with=selectNvs(all,true),without=selectNvs(all,false);
   auto has=[](const std::vector<NvsRecord> &v,const char *ns,const char *key){for(auto &r:v)if(r.ns==ns&&r.key==key)return true;return false;};
-  assert(!has(with,"mmsec","hash")&&!has(without,"mmsec","hash"));assert(has(with,"mmconnect","networks")&&has(with,"mmcell","pin")&&has(with,"mmcell","apn"));assert(!has(without,"mmconnect","networks")&&!has(without,"mmcell","pin")&&has(without,"mmcell","apn")&&has(without,"mmui","homewg")&&without.size()==with.size()-2);}
+  assert(!has(with,"mmsec","hash")&&!has(without,"mmsec","hash"));assert(has(with,"mmconnect","networks")&&has(with,"mmlte","pin")&&has(with,"mmlte","apn"));assert(!has(without,"mmconnect","networks")&&!has(without,"mmlte","pin")&&has(without,"mmlte","apn")&&has(without,"mmui","homewg")&&without.size()==with.size()-2);}
  // The private key option exists only in builds that export keys.
  assert(privateKeyAvailable()==bool(ENABLE_PRIVATE_KEY_EXPORT));
  assert(allowedPath("/mattermesh/identity.id")&&allowedPath("/mattermesh/contacts.tsv")&&allowedPath("/mattermesh/bindings.tsv")&&allowedPath("/mattermesh/dmroutes.tsv")&&allowedPath("/mattermesh/radio.conf")&&allowedPath("/maxchat/catalog.tsv")&&!allowedPath("/mattermesh/messages.tsv")&&!allowedPath(""));

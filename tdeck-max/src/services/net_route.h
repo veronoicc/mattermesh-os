@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "services/cellular_settings.h"
+#include "services/lte_settings.h"
 // Which link carries the data of weather, map tiles and the MQTT uplink (Settings > Cellular > Network).
 namespace device {
 enum class NetPath:uint8_t {None,Wifi,Cell};

@@ -1,6 +1,7 @@
 #pragma once
 #include <ExtensionIOXL9555.hpp>
 #include "services/cellular_settings.h"
+#include "services/lte_settings.h"
 #include "services/modem_status.h"
 #include "services/net_route.h"
 // LTE modem (SIMCom A7682E or A7670G, UART1 on GPIO10/11, supply and PWRKEY through the XL9555). Everything here is

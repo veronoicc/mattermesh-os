@@ -110,7 +110,7 @@ void weatherLoop(){
  if(busy)return;
  auto connection=connectivityStatus();
  bool viaCell=netPath()==NetPath::Cell;
- if(!viaCell&&cellularSettings().network==NetMode::CellOnly){locating=false;setPhase(WeatherPhase::NoNetwork,"Cellular not connected");return;}
+ if(!viaCell&&lteSettings().network==NetMode::CellOnly){locating=false;setPhase(WeatherPhase::NoNetwork,"Cellular not connected");return;}
  if(!viaCell&&!connection.wifi){locating=false;setPhase(WeatherPhase::WifiOff,"Wi-Fi is off");return;}
  if(!viaCell&&!connection.connected){locating=false;setPhase(connection.connecting||connection.remembered?WeatherPhase::Connecting:WeatherPhase::NoNetwork,connection.connecting||connection.remembered?"Connecting to Wi-Fi...":"No saved Wi-Fi network");return;}
  if(time(nullptr)<MM_EPOCH_MIN){setPhase(WeatherPhase::WaitingClock,"Waiting for clock sync");return;}
