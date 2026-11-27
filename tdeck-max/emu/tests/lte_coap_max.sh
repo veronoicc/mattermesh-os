@@ -14,7 +14,7 @@ python3 emu/tools/coap_server.py $p > "$d/server.txt" 2>&1 &
 for _ in $(seq 50);do grep -q 'COAP_SERVER ready' "$d/server.txt"&&break;sleep 0.1;done
 grep -q 'COAP_SERVER ready' "$d/server.txt"||fail "server did not start"
 u=coap://127.0.0.1:$p
-# Wi-Fi joins early (the cell-only route ignores it): a join issued after a minute of failed boot-time reconnects stays paused.
+# Wi-Fi joins early: the device auto-locks after about a minute and main.cpp ignores `wifi on`/`wifi join` while locked.
 cat > "$d/script.emu" <<S
 3000 serial wifi on
 3200 serial wifi join {"ssid":"EMU-WiFi","password":"meshcore"}
