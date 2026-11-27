@@ -36,16 +36,16 @@ int CellClient::connect(const char *host,uint16_t port,int32_t timeoutMs){
 #ifdef MM_EMULATOR
  if(tls)return 0;// the emulator has no TLS over the modem socket
 #endif
- link=cellOpen(host,port,uint32_t(timeoutMs>0?timeoutMs:15000));if(link<0)return 0;
+ if(!sock.open(host,port,uint32_t(timeoutMs>0?timeoutMs:15000)))return 0;
 #ifndef MM_EMULATOR
  if(tls){secure.reset(new Tls);if(!handshake(*secure,this,host,ca,handshakeS)){stop();return 0;}}
 #endif
  return 1;}
-bool CellClient::rawAlive(){return link>=0&&cellLinkAlive(link);}
-int CellClient::rawRead(uint8_t *out,size_t n){return link<0?0:cellRecv(link,out,n);}
-int CellClient::rawWrite(const uint8_t *data,size_t n){return link<0?-1:cellSend(link,data,n);}
+bool CellClient::rawAlive(){return sock.alive();}
+int CellClient::rawRead(uint8_t *out,size_t n){return sock.receive(out,n);}
+int CellClient::rawWrite(const uint8_t *data,size_t n){return sock.isOpen()?sock.send(data,n):-1;}
 bool CellClient::fill(){
- if(plainAt<plain.size())return true;plain.clear();plainAt=0;if(link<0)return false;
+ if(plainAt<plain.size())return true;plain.clear();plainAt=0;if(!sock.isOpen())return false;
  uint8_t tmp[1460];
 #ifndef MM_EMULATOR
  if(tls&&secure){if(secure->closed)return false;int n=mbedtls_ssl_read(&secure->ssl,tmp,sizeof tmp);if(n>0){plain.assign(tmp,tmp+n);return true;}if(n!=MBEDTLS_ERR_SSL_WANT_READ&&n!=MBEDTLS_ERR_SSL_WANT_WRITE)secure->closed=true;return false;}
@@ -56,12 +56,12 @@ int CellClient::read(){if(!fill()){vTaskDelay(1);return -1;}return plain[plainAt
 int CellClient::read(uint8_t *buf,size_t size){if(!size)return 0;if(!fill()){vTaskDelay(1);return -1;}size_t n=std::min(size,plain.size()-plainAt);memcpy(buf,plain.data()+plainAt,n);plainAt+=n;return int(n);}
 int CellClient::peek(){return fill()?plain[plainAt]:-1;}
 size_t CellClient::write(const uint8_t *buf,size_t size){
- if(link<0||!size)return 0;
+ if(!sock.isOpen()||!size)return 0;
 #ifndef MM_EMULATOR
  if(tls){if(!secure||!secure->up)return 0;size_t done=0;while(done<size){int n=mbedtls_ssl_write(&secure->ssl,buf+done,size-done);if(n>0)done+=size_t(n);else if(n==MBEDTLS_ERR_SSL_WANT_READ||n==MBEDTLS_ERR_SSL_WANT_WRITE)vTaskDelay(1);else return done;}return done;}
 #endif
  int n=rawWrite(buf,size);return n>0?size_t(n):0;}
-uint8_t CellClient::connected(){if(link<0)return 0;if(plainAt<plain.size())return 1;
+uint8_t CellClient::connected(){if(!sock.isOpen())return 0;if(plainAt<plain.size())return 1;
 #ifndef MM_EMULATOR
  if(tls&&secure&&secure->closed)return 0;
 #endif
@@ -70,7 +70,7 @@ void CellClient::stop(){
 #ifndef MM_EMULATOR
  if(secure){if(secure->up&&!secure->closed&&rawAlive())mbedtls_ssl_close_notify(&secure->ssl);secure.reset();}
 #endif
- if(link>=0){cellClose(link);link=-1;}plain.clear();plainAt=0;}
+ sock.close();plain.clear();plainAt=0;}
 NetSecure::NetSecure(const char *rootCA,unsigned handshakeSeconds,bool tls):route(netPath()){
  if(route==NetPath::Cell)base.reset(new CellClient(tls,rootCA,handshakeSeconds));
  else if(tls){auto *secure=new WiFiClientSecure;if(rootCA)secure->setCACert(rootCA);else secure->setInsecure();secure->setHandshakeTimeout(handshakeSeconds);base.reset(secure);}

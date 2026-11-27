@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "services/modem.h"
+#include "services/lte.h"
 // TCP (optionally TLS) client over the modem's AT sockets. It derives from WiFiClient so HTTPClient::begin(WiFiClient&,...)
 // and PubSubClient take it unchanged. TLS runs on the ESP (mbedTLS over the socket), so the certificate chain is checked against
 // the same root CAs as the Wi-Fi clients, whatever the module's own SSL stack offers.
@@ -32,7 +33,7 @@ public:
  int rawWrite(const uint8_t *data,size_t n);
  bool rawAlive();// the socket is open or still holds data
 private:
- bool tls;const char *ca;unsigned handshakeS;int link=-1;std::vector<uint8_t> plain;size_t plainAt=0;std::unique_ptr<Tls> secure;
+ bool tls;const char *ca;unsigned handshakeS;lte::TcpSocket sock;std::vector<uint8_t> plain;size_t plainAt=0;std::unique_ptr<Tls> secure;
  bool fill();// moves waiting data into the application buffer; true if any
 };
 // The client of the link in use: Wi-Fi (WiFiClientSecure, unchanged behaviour) or cellular, chosen when it is created. An

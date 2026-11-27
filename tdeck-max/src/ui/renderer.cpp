@@ -22,6 +22,7 @@
 #include "services/sky.h"
 #include "services/geo.h"
 #include "services/keyboard_layout.h"
+#include "services/pin_policy.h"
 #include <cmath>
 #include <algorithm>
 namespace mm {

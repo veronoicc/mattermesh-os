@@ -26,9 +26,9 @@ static void releaseGPS(){
 }
 static void acquired(TimeSource source,uint32_t epoch){
  if(source==TimeSource::GPS&&state.gpsWaiting){releaseAt=millis();releaseScheduled=true;}
- else if(source==TimeSource::WiFi)releaseGPS();
+ else if(source==TimeSource::WiFi||source==TimeSource::Cellular)releaseGPS();
  state.revision++;state.acquiring=false;state.timedOut=false;state.source=source;state.epoch=epoch;
- state.message=restorePending?"GPS power restore pending":source==TimeSource::WiFi?"Wi-Fi / NTP synchronized":source==TimeSource::Manual?"Set manually":"GPS synchronized";
+ state.message=restorePending?"GPS power restore pending":source==TimeSource::WiFi?"Wi-Fi / NTP synchronized":source==TimeSource::Manual?"Set manually":source==TimeSource::Cellular?"Cellular network time":"GPS synchronized";
 }
 void timeSyncBegin(uint32_t clock){state=TimeSyncState{};state.revision=1;lastGPS=0;networkEpoch=0;started=gpsAttempted=restorePending=releaseScheduled=false;
  clockKept=clock>=MM_EPOCH_MIN&&clock<MM_EPOCH_END;if(clockKept){state.acquiring=false;state.epoch=clock;state.message="Clock kept / no sync";}
@@ -77,6 +77,11 @@ bool timeSyncManual(uint32_t epoch){
  if(epoch<MM_EPOCH_MIN||epoch>=MM_EPOCH_END)return false;
  timeval tv={time_t(epoch),0};if(settimeofday(&tv,nullptr))return false;
  releaseGPS();clockKept=true;started=true;acquired(TimeSource::Manual,epoch);return true;
+}
+bool timeSyncCellular(uint32_t epoch){
+ if(epoch<MM_EPOCH_MIN||epoch>=MM_EPOCH_END||(state.source!=TimeSource::None&&state.source!=TimeSource::Cellular))return false;
+ timeval tv={time_t(epoch),0};if(settimeofday(&tv,nullptr))return false;
+ acquired(TimeSource::Cellular,epoch);return true;
 }
 TimeSyncState timeSyncState(){return state;}
 }

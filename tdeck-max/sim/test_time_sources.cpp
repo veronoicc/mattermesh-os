@@ -19,5 +19,9 @@ int main(){
  assert(timeSyncGPS(epoch,true,true));assert(applied==epoch&&!timeSyncState().acquiring&&timeSyncState().source==TimeSource::GPS);
  assert(!timeSyncGPS(epoch+1,true,true));fakeMillis=60100;assert(timeSyncGPS(epoch+60,true,true));
  fakeWiFiStatus=WL_CONNECTED;assert(!timeSyncGPS(epoch+120,true,true));fakeNTPCallback(&ntp);timeSyncLoop();assert(timeSyncState().source==TimeSource::WiFi&&!timeSyncState().acquiring);
+ // NITZ only fills an empty clock: it never overrides NTP, GPS or a manual time.
+ timeSyncBegin();assert(!timeSyncCellular(1000));assert(timeSyncCellular(epoch)&&applied==epoch&&timeSyncState().source==TimeSource::Cellular);assert(timeSyncCellular(epoch+60));
+ fakeNTPCallback(&ntp);timeSyncLoop();assert(timeSyncState().source==TimeSource::WiFi&&!timeSyncCellular(epoch+120));
+ timeSyncBegin();assert(timeSyncManual(epoch)&&!timeSyncCellular(epoch+1));
  std::cout<<"PASS: real time service with mocked hardware, Wi-Fi skips GPS, NTP completion, fresh GPS fix clears banner immediately, stale/no-fix rejection, resync interval\n";
 }

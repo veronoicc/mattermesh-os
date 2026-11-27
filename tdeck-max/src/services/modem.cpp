@@ -1,6 +1,8 @@
 #include "services/modem.h"
 #include "services/modem_engine.h"
 #include "services/sms_inbox.h"
+#include "services/time_sync.h"
+#include "services/modem_link.h"
 #include "services/connectivity.h"
 #include <Arduino.h>
 #include <Preferences.h>
@@ -82,46 +84,23 @@ void modemLoop(){
  if(expander){bool r=railWant,k=keyWant;if(r!=railApplied){expander->digitalWrite(BOARD_XL9555_00_6609_EN,r?HIGH:LOW);railApplied=r;}if(k!=keyApplied){expander->digitalWrite(BOARD_XL9555_10_PWRKEY_EN,k?HIGH:LOW);keyApplied=k;}}
  uint32_t now=millis();
  if(uartOn){bool low=digitalRead(BOARD_A7682E_RI)==LOW;if(low&&!riLow){Guard g;engine->refreshSms();}riLow=low;}
- if(uint32_t(now-wishAt)>=500){wishAt=now;bool w=wish.update(lte.network,wifiConnected(),now)&&lte.modem;Guard g;engine->setDataWanted(w);}}
+ if(uint32_t(now-wishAt)>=500){wishAt=now;bool w=wish.update(lte.network,wifiConnected(),now)&&lte.modem;uint32_t epoch=0,at=0;{Guard g;engine->setDataWanted(w);if(lte.clockSync){epoch=engine->status().netEpoch;at=engine->status().netEpochAt;}}
+  // Applied once per network reading, refused or not: the clock only follows NITZ while no better source exists.
+  static uint32_t appliedEpoch=0;if(epoch&&epoch!=appliedEpoch){appliedEpoch=epoch;timeSyncCellular(epoch+(millis()-at)/1000);}}}
 ModemStatus modemStatus(){if(!engine)return ModemStatus();Guard g;ModemStatus s=engine->status();s.smsCount=int(inbox.list.size());s.smsUnread=inbox.unreadCount();s.revision=s.revision*31u+uint32_t(s.smsCount)*7u+uint32_t(s.smsUnread)*13u+smsRev;return s;}
 bool cellularDataUp(){return dataUp.load();}
 NetPath netPath(){return netRoute(NetMode(netMode.load()),wifiConnected(),dataUp.load());}
 // ---- blocking command from another task ----
 struct Waiter {SemaphoreHandle_t sem;bool ok=false;std::string reply;Waiter(){sem=xSemaphoreCreateBinary();}~Waiter(){vSemaphoreDelete(sem);}};
-static bool exec(modem::Cmd c,uint32_t waitMs,std::string &reply){
+namespace modem_link {
+bool exec(modem::Cmd c,uint32_t waitMs,std::string &reply){
  if(!engine)return false;auto w=std::make_shared<Waiter>();auto inner=std::move(c.done);
  c.done=[w,inner](bool ok,const std::string &r){w->ok=ok;w->reply=r;if(inner)inner(ok,r);xSemaphoreGive(w->sem);};
  {Guard g;engine->submit(c);}
  if(xSemaphoreTake(w->sem,pdMS_TO_TICKS(waitMs))!=pdTRUE)return false;reply=w->reply;return w->ok;}
-static std::atomic<uint16_t> linksUsed{0};
-int cellOpen(const std::string &host,uint16_t port,uint32_t timeoutMs){
- if(!cellularDataUp()||!modem_at::atSafe(host)||host.empty())return -1;
- int link=-1;for(int i=0;i<modem::Links;i++){uint16_t bit=uint16_t(1u<<i);uint16_t old=linksUsed.fetch_or(bit);if(!(old&bit)){link=i;break;}}
- if(link<0)return -1;
- modem::Cmd c;c.text="AT+CIPOPEN="+std::to_string(link)+",\"TCP\",\""+host+"\","+std::to_string(port);c.timeoutMs=10000;c.after="+CIPOPEN:";c.afterMs=timeoutMs;
- c.done=[link](bool ok,const std::string &r){if(ok&&r.find("+CIPOPEN: "+std::to_string(link)+",0")!=std::string::npos)engine->linkOpened(link);};
- std::string r;bool ok=exec(c,timeoutMs+12000,r)&&r.find("+CIPOPEN: "+std::to_string(link)+",0")!=std::string::npos;
- if(!ok){linksUsed.fetch_and(uint16_t(~(1u<<link)));return -1;}
- return link;}
-int cellSend(int link,const uint8_t *data,size_t n){
- size_t done=0;while(done<n){size_t chunk=std::min<size_t>(n-done,1400);modem::Cmd c;c.text="AT+CIPSEND="+std::to_string(link)+","+std::to_string(chunk);c.payload.assign(reinterpret_cast<const char*>(data+done),chunk);c.prompt=true;c.timeoutMs=20000;c.after="+CIPSEND:";c.afterMs=20000;
-  std::string r;bool ok=exec(c,45000,r);int req=0,cnf=-1;auto p=r.rfind("+CIPSEND:");if(ok&&p!=std::string::npos){auto f=modem_at::splitFields(r.substr(p+9));if(f.size()>=3){modem_at::toInt(f[1],req);modem_at::toInt(f[2],cnf);}}
-  if(!ok||cnf!=int(chunk)){Guard g;engine->linkClosed(link);return -1;}done+=chunk;}
- return int(done);}
-int cellRecv(int link,uint8_t *out,size_t n){
- if(!n||!cellDataWaiting(link))return 0;
- modem::Cmd c;c.text="AT+CIPRXGET=2,"+std::to_string(link)+","+std::to_string(std::min<size_t>(n,1500));c.rawPrefix="+CIPRXGET: 2,";c.timeoutMs=8000;
- std::string r;bool ok=exec(c,12000,r);
- if(!ok){Guard g;engine->linkDrained(link);return 0;}
- size_t nl=r.find('\n');if(nl==std::string::npos)return 0;auto f=modem_at::splitFields(r.substr(0,nl));int got=0,rest=0;if(f.size()>=4){modem_at::toInt(f[2],got);modem_at::toInt(f[3],rest);}
- size_t have=std::min<size_t>(size_t(std::max(got,0)),std::min(n,r.size()-nl-1));memcpy(out,r.data()+nl+1,have);
- if(rest<=0){Guard g;engine->linkDrained(link);}
- return int(have);}
-bool cellLinkAlive(int link){if(!engine||link<0)return false;Guard g;return engine->linkOpen(link)||engine->linkData(link);}
-bool cellDataWaiting(int link){if(!engine||link<0)return false;Guard g;return engine->linkData(link);}
-void cellClose(int link){if(link<0||link>=modem::Links||!engine)return;
- modem::Cmd c;c.text="AT+CIPCLOSE="+std::to_string(link);c.timeoutMs=5000;c.after="+CIPCLOSE:";c.afterMs=8000;std::string r;exec(c,15000,r);
- {Guard g;engine->linkClosed(link);engine->linkDrained(link);}linksUsed.fetch_and(uint16_t(~(1u<<link)));}
+bool withEngine(const std::function<void(modem::Engine&)> &f){if(!engine)return false;Guard g;f(*engine);return true;}
+modem::Engine *engineInDone(){return engine;}
+}
 // ---- SMS ----
 std::vector<SmsMessage> smsInbox(){if(!engine)return {};Guard g;return inbox.list;}
 bool smsSend(const std::string &number,const std::string &text,std::string &reason){

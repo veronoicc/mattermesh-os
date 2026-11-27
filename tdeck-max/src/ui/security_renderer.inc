@@ -1,6 +1,5 @@
 // Settings > Security (58) and the PIN pad (lock screen and Security page). Included by renderer.cpp.
 #include "security_layout.h"
-#include "services/pin_policy.h"
 // The pad: title with CANCEL, dots for the typed digits, a notice line (wrong PIN, tries left, the backoff countdown), 3 x 4 keys.
 // A wrong PIN frames the dots and inverts the notice; while the backoff runs the keys are drawn empty.
 void Renderer::pinPad(const State &s){
